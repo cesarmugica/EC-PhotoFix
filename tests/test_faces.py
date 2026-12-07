@@ -1,5 +1,4 @@
 """1.2.0 caras: enderezar, rehacer (GFPGAN) y pegar de vuelta en la imagen agrandada."""
-from pathlib import Path
 
 import numpy as np
 import pytest
