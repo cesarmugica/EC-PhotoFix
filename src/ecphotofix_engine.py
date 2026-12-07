@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 with contextlib.suppress(ImportError):  # fotos de iPhone (.heic); si no está, esas no se abren
     import pillow_heif  # type: ignore[import-not-found]
@@ -92,25 +92,31 @@ def has_real_alpha(im: Image.Image) -> bool:
 
 
 def detect_kind(im: Image.Image) -> str:
-    """¿Foto o logo/dibujo? Los logos y dibujos tienen pocos colores y zonas lisas grandes.
+    """¿Foto o logo/dibujo? Se mira la textura, no los colores (así no se confunden las fotos en
+    blanco y negro ni las que tienen mucho fondo liso).
 
-    Se mira una versión chiquita: se reducen los colores a 32 tonos por canal y se cuenta
-    qué parte de la imagen ocupan los 12 colores más usados.
+    En una versión de 320 px se compara cada punto con su vecino (en brillo):
+    - un logo o dibujo es casi todo liso (cambios de 0 a 3) y casi no tiene cambios suaves;
+    - una foto, aunque sea en blanco y negro o tenga fondo blanco, tiene textura: muchos cambios suaves (4 a 39).
+    En un PNG transparente solo cuenta la parte que se ve. Si hay duda, es «foto»
+    (un dibujo tratado como foto queda bien; una foto tratada como dibujo queda de caricatura).
     """
     small = im.copy()
-    small.thumbnail((160, 160), Image.Resampling.BILINEAR)
-    if small.mode == "RGBA":
-        if has_real_alpha(small):
-            # fondo transparente: casi siempre es un logo, un sticker o un dibujo recortado
-            clear = sum(small.getchannel("A").histogram()[:128])
-            if clear > 0.08 * small.width * small.height:
-                return "art"
-        small = small.convert("RGB")
-    reduced = small.point(lambda v: v & 0xF8)
-    colors = reduced.getcolors(maxcolors=small.width * small.height) or []
-    top = sum(sorted((n for n, _c in colors), reverse=True)[:12])
-    coverage = top / max(1, small.width * small.height)
-    return "art" if coverage >= 0.55 and len(colors) < 2500 else "photo"
+    small.thumbnail((320, 320), Image.Resampling.LANCZOS)
+    mask = None
+    if small.mode == "RGBA" and has_real_alpha(small):
+        # solo lo que se ve, sin la orilla (la orilla con el fondo transparente no es textura)
+        mask = small.getchannel("A").point(lambda a: 255 if a >= 250 else 0).filter(ImageFilter.MinFilter(5))
+    lum = small.convert("L")
+    diff = ImageChops.lighter(ImageChops.difference(lum, ImageChops.offset(lum, 1, 0)),
+                              ImageChops.difference(lum, ImageChops.offset(lum, 0, 1)))
+    hist = diff.histogram(mask=mask)
+    total = sum(hist)
+    if total < 0.03 * small.width * small.height:
+        return "art"  # casi todo transparente: un ícono o un trazo
+    flat = sum(hist[:4]) / total
+    soft = sum(hist[4:40]) / total
+    return "art" if flat >= 0.75 and soft <= 0.2 else "photo"
 
 
 def allowed_scales(width: int, height: int, kind: str) -> list[int]:

@@ -21,11 +21,12 @@
 
   /* ---------- arriba ---------- */
   header { display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; white-space: nowrap; flex: none; }
   .brand img { width: 30px; height: 30px; }
   .brand small { font-weight: 400; color: var(--muted); font-size: 13px; }
   .grow { flex: 1; }
-  #updBox { display: flex; align-items: center; gap: 8px; width: 520px; justify-content: flex-end; }
+  @media (max-width: 1180px) { .brand small { display: none; } }
+  #updBox { display: flex; align-items: center; gap: 8px; width: 520px; min-width: 0; flex: 0 1 520px; justify-content: flex-end; }
   #updText { color: var(--warn); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .langwrap { position: relative; }
   #langBtn { display: flex; align-items: center; gap: 8px; height: var(--btn-h); width: 190px; padding: 0 12px; background: var(--panel2);
@@ -43,11 +44,11 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .btn.primary:hover:not(:disabled) { background: #6a48ff; }
   .btn.small { --btn-h: 32px; padding: 0 10px; font-size: 13px; }
-  .w-tool { width: 160px; }
+  .w-tool { width: 140px; }
   .w-side { width: 100%; }
 
   /* ---------- lo de en medio ---------- */
-  main { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; min-width: 0; }
+  main { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; min-width: 0; }
   aside { display: grid; grid-template-rows: 1fr auto; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
   #list { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .item { display: grid; grid-template-columns: 64px 1fr 28px; gap: 10px; align-items: center; padding: 8px; height: 80px;
@@ -81,7 +82,7 @@
 
   #tools { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
   .seg { display: inline-flex; height: var(--btn-h); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel2); }
-  .seg button { width: 140px; border: 0; background: transparent; }
+  .seg button { width: 124px; border: 0; background: transparent; }
   .seg.n2 button { width: 64px; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }

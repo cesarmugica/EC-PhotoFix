@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 1.0.1
+
+- 📷 **Ya no confunde fotos con dibujos**: las fotos en blanco y negro y los retratos con mucho fondo liso (blanco o negro) se reconocían como «Logo o dibujo» y quedaban como de caricatura. Ahora EC-PhotoFix se fija en la textura de la imagen y no en sus colores. Si alguna vez duda, la trata como foto.
+- 🖥️ Si achicas la ventana, el título ya no se parte en dos y el botón **💾 Guardar** ya no queda cortado.
+
 ## 1.0.0
 
 - 🎉 Primera versión de **EC-PhotoFix**: arrastra una o varias imágenes y se mejoran solas, sin saber de filtros ni ajustes. Gratis y 100 % en tu PC: sin internet, sin cuentas y sin pagar.

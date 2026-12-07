@@ -149,3 +149,15 @@ def test_idioma(page):
     assert page.inner_text("#saveBtn") == "💾 Salvar"
     _lang(page, "es")
     assert page.inner_text("#saveBtn") == "💾 Guardar"
+
+
+def test_ventana_angosta(page):
+    """1.0.1: en una ventana de ~1035 px el título se partía y «Guardar» quedaba cortado."""
+    for width in (1000, 1035, 1280):
+        page.set_viewport_size({"width": width, "height": 720})
+        page.evaluate("document.querySelector('#stage').hidden = false; document.querySelector('#empty').hidden = true")
+        brand = page.locator(".brand span").bounding_box()
+        assert brand["height"] < 30, f"el título se parte en {width}px"
+        for sel in ("#saveBtn", "#openBtn", "#moreBtn", "#langBtn"):
+            box = page.locator(sel).bounding_box()
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"

@@ -41,6 +41,49 @@ def test_detecta_foto_y_logo(tmp_path):
     assert engine.detect_kind(engine.open_image(make_logo(tmp_path / "t.png", alpha=True))) == "art"
 
 
+def make_portrait(path: Path, gray=False, alpha=False) -> Path:
+    """Como un retrato escaneado: mucho fondo blanco liso, un óvalo oscuro y la persona con textura."""
+    rnd = random.Random(2)
+    w, h = 300, 400
+    im = Image.new("RGB", (w, h), "white")
+    d = ImageDraw.Draw(im)
+    d.ellipse((20, 20, 280, 380), fill=(12, 10, 14))
+    face = Image.new("RGB", (140, 220))
+    face.putdata([(min(255, 150 + x // 3 + rnd.randint(-25, 25)), min(255, 110 + y // 6 + rnd.randint(-25, 25)), 80 + rnd.randint(-25, 25))
+                  for y in range(220) for x in range(140)])
+    im.paste(face, (80, 100))
+    if gray:
+        im = im.convert("L").convert("RGB")
+    if alpha:
+        im = im.convert("RGBA")
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).ellipse((70, 90, 230, 330), fill=255)
+        im.putalpha(mask)
+    im.save(path, quality=85) if path.suffix == ".jpg" else im.save(path)
+    return path
+
+
+def test_no_confunde_fotos_con_fondo_liso_ni_en_blanco_y_negro(tmp_path):
+    """1.0.1: un retrato con mucho fondo y una foto en blanco y negro salían como «dibujo» (de caricatura)."""
+    assert engine.detect_kind(engine.open_image(make_portrait(tmp_path / "retrato.jpg"))) == "photo"
+    assert engine.detect_kind(engine.open_image(make_portrait(tmp_path / "byn.jpg", gray=True))) == "photo"
+    assert engine.detect_kind(engine.open_image(make_portrait(tmp_path / "recorte.png", alpha=True))) == "photo"
+    im = engine.open_image(make_photo(tmp_path / "f.jpg")).convert("L").convert("RGB")
+    assert engine.detect_kind(im) == "photo"
+
+
+def test_logos_con_degradado_y_jpg_chico(tmp_path):
+    im = Image.new("RGB", (400, 200), "white")
+    d = ImageDraw.Draw(im)
+    for x in range(400):
+        d.line((x, 0, x, 60), fill=(x * 255 // 400, 80, 200))
+    d.text((20, 100), "MI NEGOCIO", fill="black")
+    d.ellipse((250, 90, 380, 190), fill=(20, 160, 60))
+    assert engine.detect_kind(im) == "art"
+    im.resize((200, 100)).save(tmp_path / "chico.jpg", quality=60)
+    assert engine.detect_kind(engine.open_image(tmp_path / "chico.jpg")) == "art"
+
+
 def test_escalas_segun_tamano():
     assert engine.allowed_scales(800, 600, "photo") == [4, 2]
     assert engine.auto_scale(800, 600, "photo") == 4
