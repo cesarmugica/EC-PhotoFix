@@ -34,3 +34,31 @@ def fake_log() -> Path:
     log = Path(os.environ["FAKE_LOG"])
     log.write_text("")
     return log
+
+
+def make_fake_face_models(folder: Path) -> Path:
+    """Modelos de caras sustitutos (ONNX chiquitos):
+    - «GFPGAN» que regresa la cara tal cual (así se prueba que enderezar y pegar regresa cada cosa a su lugar);
+    - «detector» que siempre encuentra una cara con los ojos bien separados.
+    """
+    import numpy as np
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    folder.mkdir(parents=True, exist_ok=True)
+    x = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 512, 512])
+    y = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 3, 512, 512])
+    g = helper.make_graph([helper.make_node("Identity", ["input"], ["output"])], "gfpgan_falso", [x], [y])
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(folder / "gfpgan-1.4-fp16.onnx"))
+    xin = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, "h", "w"])
+    consts = {
+        "loc": np.zeros((1, 1, 4), np.float32),
+        "conf": np.array([[[0.0, 1.0]]], np.float32),
+        # 5 puntos alrededor del primer «ancla» (esquina de arriba a la izquierda), separados para que cuente como cara
+        "landm": np.array([[[200, 300, 420, 300, 310, 420, 220, 520, 400, 520]]], np.float32),
+    }
+    nodes = [helper.make_node("Constant", [], [k], value=numpy_helper.from_array(v, k + "_v")) for k, v in consts.items()]
+    outs = [helper.make_tensor_value_info(k, TensorProto.FLOAT, list(v.shape)) for k, v in consts.items()]
+    g = helper.make_graph(nodes, "detector_falso", [xin], outs)
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(folder / "retinaface-mobile0.25.onnx"))
+    return folder

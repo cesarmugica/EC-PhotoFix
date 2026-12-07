@@ -42,9 +42,18 @@ T = {
 '↻ Intentar de nuevo': ('↻ Try again', '↻ Tentar de novo'),
 '✨ Mejorar': ('✨ Enhance', '✨ Melhorar'),
 # ---- herramientas ----
-'¿Es foto o logo/dibujo? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.':
-    ('Is it a photo or a logo/drawing? EC-PhotoFix guesses by itself; if it got it wrong, change it here.',
-     'É foto ou logo/desenho? O EC-PhotoFix adivinha sozinho; se errou, mude aqui.'),
+'¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí. 🙂 Persona también rehace las caras.':
+    ('What is it? EC-PhotoFix guesses by itself; if it got it wrong, change it here. 🙂 Person also restores faces.',
+     'O que é? O EC-PhotoFix adivinha sozinho; se errou, mude aqui. 🙂 Pessoa também refaz os rostos.'),
+'🙂 Persona': ('🙂 Person', '🙂 Pessoa'),
+'✓ Lista en {0} s · 🙂 caras rehechas: {1}. ¿No se parece (por ejemplo, en una pintura)? Elige 📷 Foto.':
+    ("✓ Done in {0} s · 🙂 faces restored: {1}. Doesn't look like them (for example, in a painting)? Choose 📷 Photo.",
+     '✓ Pronta em {0} s · 🙂 rostos refeitos: {1}. Não ficou parecido (por exemplo, numa pintura)? Escolha 📷 Foto.'),
+'No se pudieron rehacer las caras; quedó como foto.': ("Faces couldn't be restored; it was left as a photo.", 'Não deu para refazer os rostos; ficou como foto.'),
+'✓ Lista en {0} s. No encontré caras para rehacer.': ('✓ Done in {0} s. I found no faces to restore.', '✓ Pronta em {0} s. Não encontrei rostos para refazer.'),
+'🙂 Encontré caras: {0}. Las voy a rehacer. Si no quieres, elige 📷 Foto.': ("🙂 Faces found: {0}. I'll restore them. If you don't want that, choose 📷 Photo.",
+                                                                          '🙂 Encontrei rostos: {0}. Vou refazê-los. Se não quiser, escolha 📷 Foto.'),
+'🙂 Rehaciendo caras… {0}%': ('🙂 Restoring faces… {0}%', '🙂 Refazendo rostos… {0}%'),
 '📷 Foto': ('📷 Photo', '📷 Foto'),
 '🎨 Dibujo': ('🎨 Drawing', '🎨 Desenho'),
 'Intensidad': ('Strength', 'Intensidade'),

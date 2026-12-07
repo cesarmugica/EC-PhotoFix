@@ -1,7 +1,7 @@
 # ============================================================
 #  EC-PhotoFix — genera el instalador de Windows
 #  Lo corre GitHub Actions (ver .github/workflows/windows-installer.yml).
-#  A mano: Python 3.12 + PyInstaller + Pillow + pillow-heif + Inno Setup 6, y:
+#  A mano: Python 3.12 + PyInstaller + Pillow + pillow-heif + onnxruntime-directml + numpy + Inno Setup 6, y:
 #    powershell -ExecutionPolicy Bypass -File .\windows\build.ps1
 #  Resultado: windows\out\EC-PhotoFix-Setup-<versión>.exe
 # ============================================================
@@ -40,9 +40,10 @@ Invoke-Checked 'python' @(
   '--hidden-import', 'ecphotofix_build',
   '--hidden-import', 'ecphotofix_engine',
   '--hidden-import', 'ecphotofix_update',
+  '--hidden-import', 'ecphotofix_faces',
   '--collect-all', 'pillow_heif',
+  '--collect-all', 'onnxruntime',
   '--exclude-module', 'tkinter',
-  '--exclude-module', 'numpy',
   '--distpath', $distDir,
   '--workpath', (Join-Path $scriptDir '.build'),
   '--specpath', (Join-Path $scriptDir '.build'),
@@ -70,6 +71,26 @@ foreach ($m in 'realesrgan-x4plus', 'realesrgan-x4plus-anime', 'realesr-animevid
   foreach ($ext in 'param', 'bin') { Copy-Item (Join-Path $x "models\$m.$ext") (Join-Path $bin 'models') -Force }
 }
 Copy-Item (Join-Path $scriptDir 'TERCEROS.txt') $appDir -Force
+
+# --- Caras (1.2.0): GFPGAN 1.4 (media precisión) y RetinaFace, convertidos a ONNX desde los pesos oficiales
+#     por .github/workflows/modelos.yml. Huellas fijas: si cambian, la compilación se detiene.
+$faceRelease = 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-caras-1'
+$faceModels = @{
+  'gfpgan-1.4-fp16.onnx'       = '329EE98F65A813EBCB95F4AC4CF7DC8E0505246EAD12E259155CCE019B615389'
+  'retinaface-mobile0.25.onnx' = 'DA9205FAC4C704FCB50A450359E96FAC41F5603A5232E8DED81EA05F035CD858'
+}
+$faceDir = Join-Path $bin 'models-caras'
+New-Item -ItemType Directory -Force -Path $faceDir | Out-Null
+foreach ($name in $faceModels.Keys) {
+  $dest = Join-Path $faceDir $name
+  Write-Host "Descargando $name..."
+  Invoke-WebRequest -Uri "$faceRelease/$name" -OutFile $dest
+  $h = (Get-FileHash $dest -Algorithm SHA256).Hash
+  if ($h -ne $faceModels[$name]) { throw "La huella de $name no coincide ($h)." }
+}
+Invoke-WebRequest -Uri "$faceRelease/LICENSE-GFPGAN.txt" -OutFile (Join-Path $appDir 'LICENSE-GFPGAN.txt')
+# Que el modelo de caras abra con onnxruntime de este programa (en el procesador; DirectML necesita tarjeta)
+Invoke-Checked 'python' @('-c', "import onnxruntime as o, sys; print('onnxruntime', o.__version__, o.get_available_providers()); s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); print('GFPGAN abre:', [i.shape for i in s.get_inputs()])", (Join-Path $faceDir 'gfpgan-1.4-fp16.onnx'))
 Get-ChildItem $bin -Recurse | ForEach-Object { Write-Host ("  {0,-40} {1,10:N0}" -f $_.Name, $_.Length) }
 
 # Prueba informativa: que Real-ESRGAN abra en este Windows. (Las máquinas de GitHub no tienen tarjeta de video,
@@ -87,10 +108,10 @@ try {
   $ok = $false
   for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
     Start-Sleep -Seconds 1
-    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine } catch {}
+    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine -and $r.faces } catch {}
   }
-  if (-not $ok) { throw 'ecphotofix.exe no arrancó o no encontró a Real-ESRGAN.' }
-  Write-Host "ecphotofix.exe contesta (versión $version) y encuentra a Real-ESRGAN"
+  if (-not $ok) { throw 'ecphotofix.exe no arrancó, o no encontró a Real-ESRGAN o los modelos de caras.' }
+  Write-Host "ecphotofix.exe contesta (versión $version), encuentra a Real-ESRGAN y carga los modelos de caras"
 } finally {
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Remove-Item Env:\ECPF_HOME -ErrorAction SilentlyContinue

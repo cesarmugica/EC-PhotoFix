@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -142,6 +142,24 @@ EXE = engine.find_realesrgan(APP_DIR) or engine.find_realesrgan(ROOT)
 MAX_IMAGES = 60
 
 
+def _load_faces():
+    """1.2.0: el que rehace caras (GFPGAN), si sus modelos vienen en el programa. Si algo falla, la app sigue sin él."""
+    try:
+        import ecphotofix_faces as faces
+
+        found = faces.find_models(APP_DIR / "bin" / "models-caras", ROOT / "bin" / "models-caras", HOME / "modelos-caras")
+        if not found:
+            log("Caras: no están los modelos (el tipo «Persona» no aparece).")
+            return None
+        return faces.FaceRestorer(found[0], found[1], log)
+    except Exception as exc:  # noqa: BLE001
+        log(f"Caras: no se pudieron cargar: {exc!r}")
+        return None
+
+
+FACES = _load_faces()
+
+
 def pictures_folder() -> Path:
     """Donde se guardan las imágenes que se arrastraron (no sabemos de qué carpeta venían): Imágenes\\EC-PhotoFix."""
     base = Path.home() / "Pictures"
@@ -159,7 +177,7 @@ def pictures_folder() -> Path:
 def public_image(item: dict) -> dict:
     job = JOBS.get(item["id"])
     keys = ("id", "name", "width", "height", "kind", "auto_kind", "scale", "auto_scale", "scales", "status", "error",
-            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength")
+            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength", "faces", "faces_found")
     out = {k: item.get(k) for k in keys}
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
@@ -190,6 +208,14 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
             src.write_bytes(data or b"")
         im = engine.open_image(src)
         kind = engine.detect_kind(im)
+        faces_found = 0
+        if kind == "photo" and FACES is not None:
+            try:  # ¿tiene caras? → «Persona» (se rehacen con GFPGAN)
+                faces_found = len(FACES.detect(im.convert("RGB")))
+            except Exception as exc:  # noqa: BLE001
+                log(f"Caras: no pude buscar caras en {name}: {exc!r}")
+            if faces_found:
+                kind = "person"
         # para la vista de «antes», siempre algo que el navegador sepa mostrar (HEIC, TIFF… no)
         view = folder / "vista.png"
         im.save(view, compress_level=1)
@@ -203,7 +229,8 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
             "scales": engine.allowed_scales(im.width, im.height, kind), "status": "ready" if scale else "too_big",
             "error": "" if scale else "Esta imagen ya es muy grande para agrandarla.",
             "original": str(original) if original else "", "from_disk": original is not None,
-            "result": None, "saved_path": "", "saved_folder": "", "seconds": 0, "device": "", "version": 0}
+            "result": None, "saved_path": "", "saved_folder": "", "seconds": 0, "device": "", "version": 0,
+            "faces_found": faces_found, "faces": 0, "base": None}
     with LOCK:
         IMAGES[image_id] = item
         ORDER.append(image_id)
@@ -224,6 +251,11 @@ def set_options(image_id: str, kind: str | None, scale: int | None, strength: in
             return item
         if item["status"] in ("queued", "working"):
             raise engine.EngineError("Espera a que termine de mejorarse.")
+        if kind == "person" and FACES is None:
+            kind = None  # sin los modelos de caras no hay «Persona»
+        same_base = {kind or item["kind"], item["kind"]} <= {"photo", "person"} and scale in (None, item["scale"])
+        if not same_base:
+            item["base"] = None  # cambió algo que necesita volver a pasar por Real-ESRGAN
         if kind in engine.KINDS and kind != item["kind"]:
             item["kind"] = kind
             item["strength"] = engine.DEFAULT_STRENGTH[kind]
@@ -298,13 +330,18 @@ def _worker() -> None:
             item["status"] = "working"
             job = JOBS[image_id] = engine.Job()
             kind, scale, src = item["kind"], item["scale"], item["src"]
+            base = Path(item["base"]) if item.get("base") else None
+            work = WORK / image_id / f"v{item['version'] + 1}-{time.time_ns() // 1_000_000}"
         started = time.time()
         try:
             assert EXE is not None
-            result = engine.enhance(EXE, src, WORK / image_id / f"v{int(started)}", kind, scale, job, log)
+            result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind == "person" else None, base=base)
             with LOCK:
                 if image_id in IMAGES:
-                    item.update(status="done", result=result, seconds=round(time.time() - started, 1), device=job.device,
+                    new_base = work / "base.png"
+                    item.update(status="done", result=result, seconds=round(time.time() - started, 1),
+                                device=job.device or item.get("device", ""), faces=job.faces,
+                                base=str(new_base) if new_base.is_file() else (str(base) if base else None),
                                 version=item["version"] + 1, saved_path="", saved_folder="")
             log(f"Mejorada: {item['name']} en {time.time() - started:.1f} s ({job.device})")
         except engine.EngineError as exc:
@@ -523,6 +560,7 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             images = [public_image(IMAGES[i]) for i in ORDER if i in IMAGES]
         return {"version": APP_VERSION, "images": images, "cfg": CONFIG, "engine": EXE is not None, "busy": busy(),
+                "faces_model": FACES is not None,
                 "pictures": str(pictures_folder()), "update": UPDATER.public()}
 
     # ---------- GET ----------
@@ -557,7 +595,8 @@ class Handler(BaseHTTPRequestHandler):
             LAST_PING = time.time()
             self.send_json({"ok": True})
         elif path == "/api/info":
-            self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None})
+            self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None,
+                            "faces": FACES is not None})
         elif path == "/api/state":
             LAST_PING = time.time()
             self.send_json(self.state())

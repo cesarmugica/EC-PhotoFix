@@ -1,5 +1,11 @@
 # Cambios de EC-PhotoFix
 
+## 1.2.0
+
+- 🙂 **Nuevo tipo «Persona»: rehace las caras.** Si la foto tiene caras, EC-PhotoFix las encuentra solo y les rehace ojos, nariz y boca con GFPGAN, en lugar de inventarlas como pintura. Sirve mucho en fotos viejas, borrosas o donde las caras salen chiquitas.
+- 🖼️ Si es una **pintura** o la cara no se parece, elige **📷 Foto**: se quitan las caras rehechas al instante, sin volver a procesar toda la imagen.
+- Viene incluido en el instalador (no se descarga nada aparte) y funciona sin internet, con cualquier tarjeta de video o con el procesador.
+
 ## 1.1.0
 
 - 🎚️ **Intensidad**: una barrita abajo para que la foto se vea más natural. Mezcla la mejorada con tu foto original: con menos intensidad se parece más a tu foto; con más, queda más nítida. Sirve sobre todo en **caras chiquitas o fotos viejas**, donde al 100 % pueden verse como pintura. Se ve al instante (sin volver a procesar) y se aplica al guardar. Las fotos empiezan en 75 % y los dibujos en 100 %.

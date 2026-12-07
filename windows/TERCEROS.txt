@@ -61,8 +61,26 @@ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
 ======================================================================
+GFPGAN v1.4 (TencentARC) — bin\models-caras\gfpgan-1.4-fp16.onnx
+https://github.com/TencentARC/GFPGAN
+======================================================================
+Convertido a ONNX (media precisión) desde los pesos oficiales GFPGANv1.4.pth, sin cambiar la red.
+Licencia: Apache License 2.0, con componentes de terceros bajo sus propias licencias; el texto
+completo va en LICENSE-GFPGAN.txt (junto a este archivo). Ese texto incluye componentes cuya
+licencia limita el uso a fines NO comerciales (NVIDIA Source Code License de StyleGAN2 y
+DFDNet, CC BY-NC-SA 4.0). EC-PhotoFix es gratis y no comercial.
+Copyright (C) 2021 THL A29 Limited, a Tencent company.
+
+======================================================================
+RetinaFace (facexlib, Xintao Wang) — bin\models-caras\retinaface-mobile0.25.onnx
+https://github.com/xinntao/facexlib
+======================================================================
+MIT License. Copyright (c) 2020 Xintao Wang. Convertido a ONNX sin cambiar la red.
+
+======================================================================
 Otros / Others
 ======================================================================
 - vcomp140.dll: Microsoft Visual C++ Redistributable (OpenMP), redistribuible.
 - Pillow (MIT-CMU), pillow-heif (BSD-3) y libheif (LGPL-3.0, biblioteca dinámica sin modificar).
 - Python (PSF License), empaquetado con PyInstaller.
+- ONNX Runtime con DirectML (MIT, Microsoft) y NumPy (BSD-3).

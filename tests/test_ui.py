@@ -39,6 +39,8 @@ def app(tmp_path_factory):
     env["ECPF_HOME"] = str(tmp_path_factory.mktemp("home"))
     env["HOME"] = str(tmp_path_factory.mktemp("userhome"))
     env["FAKE_SLOW"] = "1.5"  # que se alcance a ver el avance
+    from conftest import make_fake_face_models
+    env["ECPF_FACE_MODELS"] = str(make_fake_face_models(tmp_path_factory.mktemp("caras")))  # con «🙂 Persona»
     p = subprocess.Popen([sys.executable, str(SRC / "ecphotofix_server.py"), "--no-browser", "--stay", "--port", str(PORT)], env=env)
     for _ in range(50):
         try:
@@ -80,7 +82,9 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     # …y luego el antes y después
     page.wait_for_selector("#tagAfter:not([hidden])", timeout=15000)
     assert page.inner_text(".item.sel .st") == "✓ Mejorada"
-    assert page.locator("#kindSeg button.on").inner_text() == "📷 Foto"
+    assert page.locator("#kindSeg button.on").inner_text() == "🙂 Persona"  # el detector de prueba siempre ve una cara
+    assert page.locator("#kindSeg button:visible").count() == 3
+    assert "caras rehechas: 1" in page.inner_text("#msg")
     page.wait_for_function("document.querySelectorAll('.item .st.ok').length === 2", timeout=15000)
     page.screenshot(path=str(SHOTS / "3-antes-despues.png"))
 
@@ -104,7 +108,7 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     assert saved.is_file()
 
     # Intensidad: se mueve la barrita, se ve al instante y queda guardada en la imagen
-    assert page.input_value("#strength") == "75"
+    assert page.input_value("#strength") == "85"
     page.fill("#strength", "40")
     page.dispatch_event("#strength", "input")
     assert page.inner_text("#strengthVal") == "40 %"

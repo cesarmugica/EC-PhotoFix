@@ -30,7 +30,7 @@ IS_WINDOWS = os.name == "nt"
 Image.MAX_IMAGE_PIXELS = 200_000_000  # bastante para 8192×8192 con margen, sin abrir «bombas» de imagen
 
 # Tipos de imagen (lo que ve la persona) → modelo de Real-ESRGAN
-KINDS = ("photo", "art")
+KINDS = ("photo", "person", "art")  # 1.2.0: «person» = foto + caras rehechas con GFPGAN
 MODEL_PHOTO = "realesrgan-x4plus"            # fotos (también quita los «cuadritos» de los JPG de WhatsApp)
 MODEL_ART = "realesrgan-x4plus-anime"         # logos y dibujos: orillas limpias, colores parejos
 MODEL_ART_X2 = "realesr-animevideov3-x2"      # dibujos a x2 directo (más rápido, sin pasar por x4)
@@ -158,6 +158,7 @@ class Job:
     cancelled: bool = False
     proc: subprocess.Popen | None = None
     device: str = ""  # "gpu" o "cpu": con qué se hizo
+    faces: int = 0    # 1.2.0: cuántas caras se rehicieron (-1 = fallaron)
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -244,15 +245,26 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
 # ---------------------------------------------------------------------------
 # Mejorar una imagen completa
 # ---------------------------------------------------------------------------
-def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, log: Callable[[str], None]) -> Path:
-    """Mejora «src» y deja el resultado en «work/resultado.png». Regresa esa ruta."""
+def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, log: Callable[[str], None],
+            faces=None, base: Path | None = None) -> Path:
+    """Mejora «src» y deja el resultado en «work/resultado.png». Regresa esa ruta.
+
+    También deja «work/base.png» (lo de Real-ESRGAN, sin caras rehechas): si luego solo se cambia entre
+    Foto y Persona, se pasa como «base» y ya no se vuelve a correr Real-ESRGAN.
+    «faces» (FaceRestorer) rehace las caras cuando el tipo es «person»; job.faces dice cuántas.
+    """
     if kind not in KINDS:
         raise EngineError("Tipo de imagen desconocido.")
     work.mkdir(parents=True, exist_ok=True)
     job.stage = "prepare"
+    job.faces = 0
     im = open_image(src)
     if scale not in allowed_scales(im.width, im.height, kind):
         raise EngineError("Esta imagen ya es muy grande para agrandarla tanto. Prueba con x2.")
+    if base is not None and base.is_file():
+        with Image.open(base) as b:
+            out = b.copy()
+        return _finish(out, im, work, kind, job, log, faces)
     alpha = im.getchannel("A") if has_real_alpha(im) else None
     rgb_in = work / "entrada.png"
     im.convert("RGB").save(rgb_in, optimize=False, compress_level=1)
@@ -268,11 +280,30 @@ def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, l
             out = out.resize(target, Image.Resampling.LANCZOS)
         if alpha is not None:
             out.putalpha(alpha.resize(target, Image.Resampling.LANCZOS))
-        result = work / "resultado.png"
-        out.save(result, compress_level=3)
+    out.save(work / "base.png", compress_level=1)
     with contextlib.suppress(OSError):
         rgb_in.unlink()
         raw_out.unlink()
+    return _finish(out, im, work, kind, job, log, faces)
+
+
+def _finish(out: Image.Image, im: Image.Image, work: Path, kind: str, job: Job, log: Callable[[str], None], faces) -> Path:
+    """Caras (si es «person») y guardar el resultado."""
+    if kind == "person" and faces is not None:
+        job.stage, job.percent = "faces", 0.0
+        alpha = out.getchannel("A") if out.mode == "RGBA" else None
+        rgb = out.convert("RGB")
+        try:
+            job.faces = faces.enhance(im.convert("RGB"), rgb, lambda p: setattr(job, "percent", p * 100))
+        except Exception as exc:  # noqa: BLE001 — si las caras fallan, se entrega lo de Real-ESRGAN
+            log(f"Caras: no se pudieron rehacer: {exc!r}")
+            job.faces = -1
+        if alpha is not None:
+            rgb.putalpha(alpha)
+        out = rgb
+    job.stage = "finish"
+    result = work / "resultado.png"
+    out.save(result, compress_level=3)
     job.percent = 100.0
     return result
 
@@ -292,7 +323,7 @@ def unique_path(folder: Path, stem: str, ext: str) -> Path:
     return target
 
 
-DEFAULT_STRENGTH = {"photo": 75, "art": 100}
+DEFAULT_STRENGTH = {"photo": 75, "person": 85, "art": 100}
 
 
 def blend_strength(result: Image.Image, original: Path | None, strength: int) -> Image.Image:

@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Instalar
         run: |
-          python -m pip install --upgrade pip pillow pillow-heif pytest playwright
+          python -m pip install --upgrade pip pillow pillow-heif pytest playwright onnx onnxruntime numpy
           python -m playwright install --with-deps chromium
       - name: Traducciones completas
         run: python tools/build_i18n.py --check
@@ -42,7 +42,7 @@ jobs:
       - name: Instalar PyInstaller e Inno Setup
         shell: pwsh
         run: |
-          python -m pip install --upgrade pip pyinstaller pillow pillow-heif
+          python -m pip install --upgrade pip pyinstaller pillow pillow-heif onnxruntime-directml numpy
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
 
       - name: Compilar instalador

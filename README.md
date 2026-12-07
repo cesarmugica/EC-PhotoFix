@@ -11,7 +11,9 @@ Arrastra una foto (o varias) y EC-PhotoFix hace solo lo que en Photoshop serían
 
 - 🔍 **Más resolución (x2 o x4)** reconstruyendo el detalle, no solo estirando.
 - 🧹 **Sin «cuadritos» ni bordes pixelados** (como los de las fotos reenviadas por WhatsApp).
-- 📷🎨 Reconoce si es **foto** o **logo/dibujo** y usa el modo adecuado.
+- 📷🙂🎨 Reconoce si es **foto**, **persona** o **logo/dibujo** y usa el modo adecuado.
+- 🙂 **Rehace caras** borrosas o chiquitas (ojos, nariz, boca) con GFPGAN.
+- 🎚️ **Intensidad** para que se vea más natural.
 - ↔️ **Antes y después** con una barrita para comparar.
 - 💾 **Tu original nunca se toca**: la mejorada se guarda aparte (`foto-mejorada.png`).
 
@@ -31,16 +33,18 @@ Baja `EC-PhotoFix-Setup-x.y.z.exe` de la [última versión](https://github.com/c
 |---|---|
 | Mejorar | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) versión ncnn-Vulkan (ya compilada; sin Python ni CUDA). Modelos `realesrgan-x4plus` (fotos), `realesrgan-x4plus-anime` y `realesr-animevideov3-x2` (dibujos). Procesa por pedazos; si la tarjeta falla, reintenta con pedazos chicos y luego con el procesador. |
 | Programa | Servidor local en Python (`127.0.0.1:8797`) + ventana HTML en Edge en modo app. |
-| Imágenes | Pillow (+ pillow-heif para fotos de iPhone). |
+| Caras | GFPGAN 1.4 + RetinaFace en ONNX (convertidos desde los pesos oficiales por `.github/workflows/modelos.yml`), con onnxruntime-directml (cualquier tarjeta) y respaldo en el procesador. |
+| Imágenes | Pillow (+ pillow-heif para fotos de iPhone), NumPy. |
 | Instalador | PyInstaller (carpeta) + Inno Setup. |
 | Publicación | GitHub Actions: pruebas → instalador → Release automático cuando cambia `APP_VERSION`. |
 
 ```
 src/ecphotofix_server.py   servidor, lista de imágenes, fila, guardar
 src/ecphotofix_engine.py   Real-ESRGAN, reconocer foto/dibujo, escalas, guardar sin sobrescribir
+src/ecphotofix_faces.py    caras: encontrar, enderezar, GFPGAN y pegar de vuelta
 src/ecphotofix_update.py   actualizador (Releases de GitHub, huella SHA-256)
 src/web/index.html         la ventana
-tools/                     traducciones (i18n_ui.py, i18n_zh.py, build_i18n.py) e ícono
+tools/                     convert_faces.py (modelos de caras a ONNX), traducciones (i18n_ui.py, i18n_zh.py, build_i18n.py) e ícono
 windows/                   build.ps1, ecphotofix.iss, TERCEROS.txt
 tests/                     pytest + Playwright (con un Real-ESRGAN de mentira)
 ```
@@ -58,4 +62,4 @@ Para correrlo con el Real-ESRGAN real: pon `realesrgan-ncnn-vulkan(.exe)` y su c
 
 ## Licencias
 
-El código de EC-PhotoFix es de Cesar Mugica. Real-ESRGAN (BSD-3), ncnn (BSD-3) y los demás componentes conservan sus licencias: ver `windows/TERCEROS.txt`, que va incluido en el programa instalado.
+El código de EC-PhotoFix es de Cesar Mugica. Real-ESRGAN (BSD-3), ncnn (BSD-3), GFPGAN (Apache-2.0 con componentes de terceros, algunos solo para uso no comercial), facexlib (MIT) y los demás componentes conservan sus licencias: ver `windows/TERCEROS.txt`, que va incluido en el programa instalado.
