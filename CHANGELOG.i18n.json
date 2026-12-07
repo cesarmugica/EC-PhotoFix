@@ -1,4 +1,9 @@
 {
+  "1.1.0": {
+    "en": "- 🎚️ **Strength**: a slider at the bottom to make the photo look more natural. It blends the enhanced image with your original photo: lower strength looks closer to your photo; higher is sharper. It helps most with **small faces or old photos**, which can look like a painting at 100%. You see it instantly (no reprocessing) and it's applied when you save. Photos start at 75% and drawings at 100%.\n- 📂 **Open folder** moved to the left column, and the type button now says **🎨 Drawing** (for logos and drawings).",
+    "pt": "- 🎚️ **Intensidade**: uma barrinha embaixo para a foto ficar mais natural. Ela mistura a melhorada com sua foto original: com menos intensidade fica mais parecida com sua foto; com mais, fica mais nítida. Ajuda principalmente em **rostos pequenos ou fotos antigas**, que a 100% podem parecer pintura. Você vê na hora (sem processar de novo) e ela é aplicada ao salvar. Fotos começam em 75% e desenhos em 100%.\n- 📂 **Abrir pasta** foi para a coluna da esquerda, e o botão do tipo agora diz **🎨 Desenho** (para logos e desenhos).",
+    "zh": "- 🎚️ **强度**：底部新增滑杆，让照片看起来更自然。它会把提升后的图片和原图混合：强度越低越接近原图，越高越清晰。对**小脸或老照片**特别有用，因为在 100% 时可能看起来像油画。调整立即可见（无需重新处理），保存时生效。照片默认 75%，绘画默认 100%。\n- 📂 **打开文件夹** 移到了左侧栏，类型按钮现在显示为 **🎨 绘画**（用于标志和绘画）。"
+  },
   "1.0.2": {
     "en": "- ⬛ **Fixed: sometimes the enhanced image came out completely black.** With some graphics cards, the program that enhances images finished “fine” but delivered black. Now EC-PhotoFix checks it: if it comes out black (fully or in pieces), it tries again by itself with smaller pieces and, if needed, with the processor.",
     "pt": "- ⬛ **Corrigido: às vezes a imagem melhorada saía toda preta.** Com algumas placas de vídeo, o programa que melhora as imagens terminava «bem», mas entregava preto. Agora o EC-PhotoFix confere: se sair preta (toda ou em pedaços), tenta de novo sozinho com pedaços menores e, se precisar, com o processador.",

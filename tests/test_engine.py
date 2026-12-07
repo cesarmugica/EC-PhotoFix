@@ -187,3 +187,20 @@ def test_imagen_oscura_de_verdad_no_cuenta_como_falla(tmp_path):
     dark.save(tmp_path / "noche.png")
     dark.resize((400, 400)).save(tmp_path / "noche4.png")
     assert not engine.broken_output(tmp_path / "noche.png", tmp_path / "noche4.png")
+
+
+def test_intensidad_mezcla_con_el_original(tmp_path):
+    """1.1.0: 100 = el resultado tal cual; 0 = el original agrandado normal; en medio, la mezcla."""
+    src = make_photo(tmp_path / "f.png", (40, 30))
+    result = Image.new("RGB", (160, 120), (255, 0, 0))
+    base = engine.open_image(src).resize((160, 120), Image.Resampling.LANCZOS)
+    assert engine.blend_strength(result, src, 100) is result
+    assert engine.blend_strength(result, src, 0).tobytes() == base.tobytes()
+    mid = engine.blend_strength(result, src, 50).getpixel((80, 60))
+    b = base.getpixel((80, 60))
+    assert abs(mid[0] - (b[0] + 255) / 2) <= 1 and abs(mid[2] - b[2] / 2) <= 1
+    res = tmp_path / "r.png"
+    result.save(res)
+    out = engine.save_result(res, tmp_path, "f.png", "png", original=src, strength=0)
+    with Image.open(out) as im:
+        assert im.tobytes() == base.tobytes()

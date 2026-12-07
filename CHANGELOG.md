@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 1.1.0
+
+- 🎚️ **Intensidad**: una barrita abajo para que la foto se vea más natural. Mezcla la mejorada con tu foto original: con menos intensidad se parece más a tu foto; con más, queda más nítida. Sirve sobre todo en **caras chiquitas o fotos viejas**, donde al 100 % pueden verse como pintura. Se ve al instante (sin volver a procesar) y se aplica al guardar. Las fotos empiezan en 75 % y los dibujos en 100 %.
+- 📂 **Abrir carpeta** se pasó a la columna de la izquierda, y el botón del tipo ahora dice **🎨 Dibujo** (para logos y dibujos).
+
 ## 1.0.2
 
 - ⬛ **Arreglado: a veces la imagen mejorada salía toda negra.** Con algunas tarjetas de video, el programa que mejora las imágenes terminaba «bien» pero entregaba negro. Ahora EC-PhotoFix lo revisa: si sale negra (toda o a pedazos), lo vuelve a intentar solo con pedazos más chicos y, si hace falta, con el procesador.

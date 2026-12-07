@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.1.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -159,7 +159,7 @@ def pictures_folder() -> Path:
 def public_image(item: dict) -> dict:
     job = JOBS.get(item["id"])
     keys = ("id", "name", "width", "height", "kind", "auto_kind", "scale", "auto_scale", "scales", "status", "error",
-            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version")
+            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength")
     out = {k: item.get(k) for k in keys}
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
@@ -199,7 +199,7 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
         raise
     scale = engine.auto_scale(im.width, im.height, kind)
     item = {"id": image_id, "name": name, "src": src, "view": view, "width": im.width, "height": im.height,
-            "kind": kind, "auto_kind": kind, "scale": scale, "auto_scale": scale,
+            "kind": kind, "auto_kind": kind, "scale": scale, "auto_scale": scale, "strength": engine.DEFAULT_STRENGTH[kind],
             "scales": engine.allowed_scales(im.width, im.height, kind), "status": "ready" if scale else "too_big",
             "error": "" if scale else "Esta imagen ya es muy grande para agrandarla.",
             "original": str(original) if original else "", "from_disk": original is not None,
@@ -211,15 +211,22 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
     return item
 
 
-def set_options(image_id: str, kind: str | None, scale: int | None) -> dict:
+def set_options(image_id: str, kind: str | None, scale: int | None, strength: int | None = None) -> dict:
     with LOCK:
         item = IMAGES.get(image_id)
         if not item:
             raise engine.EngineError("No encontré esa imagen.")
+        if isinstance(strength, int) and not isinstance(strength, bool) and kind is None and scale is None:
+            # la intensidad solo cambia cómo se mezcla al guardar: no hay que volver a mejorar
+            item["strength"] = max(0, min(100, strength))
+            if item["status"] == "saved":
+                item["status"] = "done"
+            return item
         if item["status"] in ("queued", "working"):
             raise engine.EngineError("Espera a que termine de mejorarse.")
-        if kind in engine.KINDS:
+        if kind in engine.KINDS and kind != item["kind"]:
             item["kind"] = kind
+            item["strength"] = engine.DEFAULT_STRENGTH[kind]
             item["scales"] = engine.allowed_scales(item["width"], item["height"], kind)
             if item["scale"] not in item["scales"]:
                 item["scale"] = item["scales"][0] if item["scales"] else 0
@@ -321,12 +328,13 @@ def save(ids: list[str], fmt: str) -> list[dict]:
             if not item or not item.get("result"):
                 continue
             result, original, name = item["result"], item["original"], item["name"]
+            view, strength = item["view"], item.get("strength", 100)
         folders = [Path(original).parent] if original else []
         folders.append(pictures_folder())
         saved, last_exc = None, None
         for folder in folders:  # al lado del original; si no se puede escribir ahí, en Imágenes\EC-PhotoFix
             try:
-                saved = engine.save_result(result, folder, name, fmt, ui_lang())
+                saved = engine.save_result(result, folder, name, fmt, ui_lang(), view, strength)
                 break
             except OSError as exc:
                 last_exc = exc
@@ -592,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                         errors.append({"name": Path(p).name, "error": str(exc)})
                 self.send_json({"ok": True, "ids": added, "errors": errors})
             elif path == "/api/set":
-                set_options(str(body.get("id")), body.get("kind"), body.get("scale"))
+                set_options(str(body.get("id")), body.get("kind"), body.get("scale"), body.get("strength"))
                 self.send_json({"ok": True})
             elif path == "/api/enhance":
                 ids = [str(x) for x in body.get("ids") or []]

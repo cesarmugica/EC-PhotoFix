@@ -38,6 +38,10 @@ def upload(path: Path, name=None):
                 headers={"X-EC": "1", "X-File-Name": name or path.name, "Content-Type": "application/octet-stream"})
 
 
+def im_state(image_id):
+    return next(i for i in call("/api/state")[1]["images"] if i["id"] == image_id)
+
+
 def wait_done(image_id, timeout=20):
     end = time.time() + timeout
     while time.time() < end:
@@ -91,10 +95,17 @@ def test_flujo_completo(server, tmp_path):
     saved = Path(r["saved"][0]["path"])
     assert saved.name == "mi foto-mejorada.png" and saved.parent.name == "EC-PhotoFix" and saved.is_file()
     assert src.read_bytes() == original  # el original no se toca
+    # Intensidad: no vuelve a mejorar; la siguiente guardada sale distinta
+    assert im_state(image_id)["strength"] == 75
+    call("/api/set", {"id": image_id, "strength": 30})
+    im = im_state(image_id)
+    assert im["strength"] == 30 and im["has_result"] and im["status"] == "done"
+    saved2 = Path(call("/api/save", {"ids": [image_id]})[1]["saved"][0]["path"])
+    assert saved2.name == "mi foto-mejorada-2.png" and saved2.read_bytes() != saved.read_bytes()
     # Cambiar el tipo deja la imagen lista para mejorarse otra vez (la ventana la vuelve a mandar sola)
     call("/api/set", {"id": image_id, "kind": "art"})
     im = next(i for i in call("/api/state")[1]["images"] if i["id"] == image_id)
-    assert im["status"] == "ready" and not im["has_result"] and im["kind"] == "art"
+    assert im["status"] == "ready" and not im["has_result"] and im["kind"] == "art" and im["strength"] == 100
     # Quitar de la lista: no borra lo guardado
     call("/api/remove", {"ids": [image_id]})
     assert all(i["id"] != image_id for i in call("/api/state")[1]["images"])

@@ -85,7 +85,7 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     page.screenshot(path=str(SHOTS / "3-antes-despues.png"))
 
     # Los botones de abajo no cambian de tamaño ni de lugar al operar
-    boxes = lambda: [page.locator(s).bounding_box() for s in ("#moreBtn", "#openBtn", "#saveBtn", "#kindSeg")]  # noqa: E731
+    boxes = lambda: [page.locator(s).bounding_box() for s in ("#moreBtn", "#openBtn", "#saveBtn", "#kindSeg", "#strengthBox")]  # noqa: E731
     before = boxes()
     page.mouse.move(600, 300)
     page.mouse.down()
@@ -103,9 +103,18 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     saved = Path(app["HOME"]) / "Pictures" / "EC-PhotoFix" / "playa-mejorada.png"
     assert saved.is_file()
 
+    # Intensidad: se mueve la barrita, se ve al instante y queda guardada en la imagen
+    assert page.input_value("#strength") == "75"
+    page.fill("#strength", "40")
+    page.dispatch_event("#strength", "input")
+    assert page.inner_text("#strengthVal") == "40 %"
+    page.wait_for_timeout(800)
+    assert page.input_value("#strength") == "40"
+    assert boxes() == before
+
     # Logo: reconocido como dibujo
     page.click(".item >> nth=1")
-    assert page.locator("#kindSeg button.on").inner_text() == "🎨 Logo o dibujo"
+    assert page.locator("#kindSeg button.on").inner_text() == "🎨 Dibujo"
     # Más control
     page.click("#moreBtn")
     assert page.is_visible("#more")
@@ -158,6 +167,6 @@ def test_ventana_angosta(page):
         page.evaluate("document.querySelector('#stage').hidden = false; document.querySelector('#empty').hidden = true")
         brand = page.locator(".brand span").bounding_box()
         assert brand["height"] < 30, f"el título se parte en {width}px"
-        for sel in ("#saveBtn", "#openBtn", "#moreBtn", "#langBtn"):
+        for sel in ("#saveBtn", "#openBtn", "#moreBtn", "#langBtn", "#strengthBox", "#kindSeg"):
             box = page.locator(sel).bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"

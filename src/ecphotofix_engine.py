@@ -292,13 +292,32 @@ def unique_path(folder: Path, stem: str, ext: str) -> Path:
     return target
 
 
-def save_result(result: Path, folder: Path, original_name: str, fmt: str, lang: str = "es") -> Path:
+DEFAULT_STRENGTH = {"photo": 75, "art": 100}
+
+
+def blend_strength(result: Image.Image, original: Path | None, strength: int) -> Image.Image:
+    """1.1.0 Intensidad: mezcla el resultado con el original agrandado normal (Lanczos).
+    100 = solo el resultado; menos = más natural (en caras chiquitas quita lo de «pintura»)."""
+    strength = max(0, min(100, int(strength)))
+    if strength >= 100 or original is None:
+        return result
+    base = open_image(original).resize(result.size, Image.Resampling.LANCZOS)
+    alpha = result.getchannel("A") if result.mode == "RGBA" else None
+    mixed = Image.blend(base.convert("RGB"), result.convert("RGB"), strength / 100)
+    if alpha is not None:
+        mixed.putalpha(alpha)
+    return mixed
+
+
+def save_result(result: Path, folder: Path, original_name: str, fmt: str, lang: str = "es",
+                original: Path | None = None, strength: int = 100) -> Path:
     """Guarda junto con un nombre nuevo («foto-mejorada.png»). Si ya existe, «foto-mejorada-2.png». Nunca sobrescribe."""
     ext = FORMATS.get(fmt, ".png")
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", Path(original_name).stem).strip(" .") or "imagen"
     folder.mkdir(parents=True, exist_ok=True)
     target = unique_path(folder, f"{stem}-{SUFFIX.get(lang, 'mejorada')}", ext)
     with Image.open(result) as im:
+        im = blend_strength(im, original, strength)
         if ext == ".jpg":
             if im.mode == "RGBA":  # JPG no tiene transparencia: fondo blanco
                 bg = Image.new("RGB", im.size, "white")

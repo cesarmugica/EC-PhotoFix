@@ -42,11 +42,15 @@ T = {
 '↻ Intentar de nuevo': ('↻ Try again', '↻ Tentar de novo'),
 '✨ Mejorar': ('✨ Enhance', '✨ Melhorar'),
 # ---- herramientas ----
-'¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.':
-    ('What is it? EC-PhotoFix guesses by itself; if it got it wrong, change it here.',
-     'O que é? O EC-PhotoFix adivinha sozinho; se errou, mude aqui.'),
+'¿Es foto o logo/dibujo? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.':
+    ('Is it a photo or a logo/drawing? EC-PhotoFix guesses by itself; if it got it wrong, change it here.',
+     'É foto ou logo/desenho? O EC-PhotoFix adivinha sozinho; se errou, mude aqui.'),
 '📷 Foto': ('📷 Photo', '📷 Foto'),
-'🎨 Logo o dibujo': ('🎨 Logo or drawing', '🎨 Logo ou desenho'),
+'🎨 Dibujo': ('🎨 Drawing', '🎨 Desenho'),
+'Intensidad': ('Strength', 'Intensidade'),
+'Menos = más natural, se parece más a tu foto. Más = más nítida, pero en caras chiquitas puede verse como pintura.':
+    ('Less = more natural, closer to your photo. More = sharper, but small faces may look like a painting.',
+     'Menos = mais natural, mais parecida com sua foto. Mais = mais nítida, mas rostos pequenos podem parecer pintura.'),
 '⚙ Más control': ('⚙ More control', '⚙ Mais controle'),
 'Agrandar': ('Enlarge', 'Aumentar'),
 'Formato al guardar': ('Save format', 'Formato ao salvar'),
