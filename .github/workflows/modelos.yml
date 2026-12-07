@@ -1,7 +1,8 @@
-# Convierte los modelos de caras (GFPGAN 1.4 y RetinaFace) a ONNX desde los pesos oficiales y los deja en un
-# Release aparte («modelos-caras-<n>»), marcado como prerelease y NO «latest» (no estorba la descarga ni el actualizador).
-# Se corre a mano: pestaña Actions → «Modelos de caras» → Run workflow.
-name: Modelos de caras
+# Convierte modelos a ONNX desde los pesos oficiales y los deja en un Release aparte, marcado como prerelease
+# y NO «latest» (no estorba la descarga ni el actualizador). Se corre a mano: pestaña Actions → «Modelos» → Run workflow.
+#  - convert_faces.py      → modelos-caras-<n>  (GFPGAN 1.4 y RetinaFace)
+#  - convert_upscalers.py  → modelos-cpu-<n>    (Real-ESRGAN compactos para el respaldo con el procesador)
+name: Modelos
 
 on:
   workflow_dispatch:
@@ -9,6 +10,11 @@ on:
       tag:
         description: 'Nombre del Release'
         default: 'modelos-caras-1'
+      script:
+        description: 'Qué convertir'
+        default: 'convert_faces.py'
+        type: choice
+        options: ['convert_faces.py', 'convert_upscalers.py']
 
 permissions:
   contents: write
@@ -27,13 +33,13 @@ jobs:
           python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "numpy<2.3" onnx==1.17.0 onnxruntime onnxconverter-common pillow
       - name: Convertir
-        run: python tools/convert_faces.py modelos
+        run: python tools/${{ inputs.script }} modelos
       - name: Publicar en un Release aparte
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.tag }}"
           cp windows/TERCEROS.txt modelos/ 2>/dev/null || true
-          printf 'Modelos de caras de EC-PhotoFix, convertidos a ONNX desde los pesos oficiales (ver el registro de la compilación y SHA256SUMS.txt).\n\n- gfpgan-1.4.onnx / gfpgan-1.4-fp16.onnx: GFPGAN v1.4 de TencentARC (Apache-2.0 con componentes de terceros: ver LICENSE-GFPGAN.txt).\n- retinaface-mobile0.25.onnx: RetinaFace de facexlib (MIT).\n\nNo es una versión de la app.\n' > notas.md
-          gh release create "$TAG" modelos/*.onnx modelos/SHA256SUMS.txt $(ls modelos/LICENSE-GFPGAN.txt 2>/dev/null) \
-            --prerelease --latest=false --title "Modelos de caras ($TAG)" --notes-file notas.md
+          printf 'Modelos de EC-PhotoFix convertidos a ONNX desde los pesos oficiales con tools/%s (ver el registro de la compilación y SHA256SUMS.txt). Licencias en TERCEROS.txt y LICENSE-GFPGAN.txt.\n\nNo es una versión de la app.\n' "${{ inputs.script }}" > notas.md
+          gh release create "$TAG" modelos/*.onnx modelos/SHA256SUMS.txt modelos/TERCEROS.txt $(ls modelos/LICENSE-GFPGAN.txt 2>/dev/null) \
+            --prerelease --latest=false --title "Modelos ($TAG)" --notes-file notas.md
