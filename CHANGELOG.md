@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 1.3.1
+
+- ⚙️ **Nueva opción «Usar»** en **Más control**: **Automático** (prueba y recuerda lo que funciona en tu PC, como hasta ahora), **Tarjeta** (siempre empieza con la tarjeta de video; la más fina en PCs con buena tarjeta) o **Procesador** (directo al procesador, imagen y caras: el más seguro, y en laptops sencillas hasta más rápido). En Automático te dice qué aprendió de tu PC.
+- El «100 %» de la Intensidad ya no se parte en dos renglones.
+
 ## 1.3.0
 
 - 🖥️ **Respaldo de verdad con el procesador.** Si tu tarjeta de video no puede con una imagen (en algunas tarjetas integradas sale negra), EC-PhotoFix ahora la mejora con el procesador, con un modelo ligero de Real-ESRGAN que no se equivoca así. Antes ese respaldo fallaba y salía «No se pudo mejorar». Tarda un poco más, pero sale bien, y la app lo recuerda para las siguientes imágenes.

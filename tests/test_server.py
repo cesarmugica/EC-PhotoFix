@@ -155,6 +155,9 @@ def test_ajustes_se_guardan(server):
     assert (cfg["ui_language"], cfg["format"]) == ("pt", "webp")
     cfg = call("/api/settings", {"format": "exe", "ui_language": "xx", "gpu_attempt": 3})[1]["cfg"]
     assert (cfg["ui_language"], cfg["format"], cfg["gpu_attempt"]) == ("pt", "webp", 0)  # la ventana no cambia el intento
+    assert call("/api/settings", {"device": "cpu"})[1]["cfg"]["device"] == "cpu"
+    assert call("/api/settings", {"device": "nube"})[1]["cfg"]["device"] == "cpu"  # valor raro: se ignora
+    call("/api/settings", {"device": "auto"})
     st, html = call("/")
     assert b'<html lang="pt">' in html
     call("/api/settings", {"format": "png", "ui_language": "es"})
@@ -193,6 +196,39 @@ def test_recuerda_el_intento_que_funciona(tmp_path, fake_log):
         assert wait_done(b)["status"] == "done"
         lines = fake_log.read_text().splitlines()
         assert len(lines) == 3 and "-t 128" in lines[-1]  # la segunda, a la primera
+    finally:
+        PORT = old
+        p.terminate()
+        p.wait(5)
+
+
+def test_usar_procesador_o_tarjeta(tmp_path, fake_log):
+    """1.3.1 «Usar»: Procesador nunca toca la tarjeta; Tarjeta empieza con ella aunque Automático haya aprendido otra cosa."""
+    global PORT
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({"gpu_attempt": 2, "device": "cpu"}))
+    env = dict(os.environ, ECPF_HOME=str(home), HOME=str(tmp_path / "user"))
+    old, PORT = PORT, 8895
+    p = subprocess.Popen([sys.executable, str(SRC / "ecphotofix_server.py"), "--no-browser", "--stay", "--port", str(PORT)], env=env)
+    try:
+        for _ in range(50):
+            try:
+                if call("/api/ping")[0] == 200:
+                    break
+            except OSError:
+                time.sleep(0.1)
+        a = upload(make_photo(tmp_path / "a.jpg"))[1]["id"]
+        call("/api/enhance", {"ids": [a]})
+        im = wait_done(a)
+        assert im["status"] == "done" and im["device"] == "cpu"
+        assert fake_log.read_text() == ""  # Real-ESRGAN con la tarjeta no se corrió
+        call("/api/settings", {"device": "gpu"})
+        b = upload(make_photo(tmp_path / "b.jpg"))[1]["id"]
+        call("/api/enhance", {"ids": [b]})
+        assert wait_done(b)["device"] == "gpu"
+        assert "-t" not in fake_log.read_text().splitlines()[0].split()  # empezó con pedazos automáticos, no con lo aprendido (-t 64)
+        assert json.loads((home / "config.json").read_text())["gpu_attempt"] == 2  # y no cambió lo aprendido
     finally:
         PORT = old
         p.terminate()

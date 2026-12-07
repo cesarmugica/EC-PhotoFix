@@ -177,6 +177,13 @@ class FaceRestorer:
         return faces[:MAX_FACES]
 
     # ---------- rehacer ----------
+    def set_cpu_only(self, flag: bool) -> None:
+        """1.3.1: la opción «Usar» (Automático / Tarjeta / Procesador) puede cambiar entre imágenes."""
+        with self.lock:
+            if flag != self.cpu_only:
+                self.cpu_only = flag
+                self._gfp = None  # se vuelve a cargar con el nuevo dispositivo
+
     @staticmethod
     def looks_right(crop: Image.Image, restored: Image.Image) -> bool:
         """1.2.2: ¿la cara rehecha se parece a la original? (forma y tonos en chiquito).

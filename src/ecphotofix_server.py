@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -89,7 +89,8 @@ def _no_window_flags() -> int:
 # ---------------------------------------------------------------------------
 CONFIG_PATH = HOME / "config.json"
 CONFIG_LOCK = threading.Lock()
-DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False}  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
+DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False, "device": "auto"}
+DEVICES = ("auto", "gpu", "cpu")  # 1.3.1: «Usar»: Automático (aprende) / Tarjeta de video / Procesador  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
 
 
 def _installer_language() -> str:
@@ -114,6 +115,8 @@ def load_config() -> dict:
     if not isinstance(cfg["gpu_attempt"], int) or not 0 <= cfg["gpu_attempt"] < len(engine.ATTEMPTS):
         cfg["gpu_attempt"] = 0
     cfg["faces_cpu"] = cfg.get("faces_cpu") is True
+    if cfg["device"] not in DEVICES:
+        cfg["device"] = "auto"
     return cfg
 
 
@@ -145,6 +148,19 @@ EXE = engine.find_realesrgan(APP_DIR) or engine.find_realesrgan(ROOT)
 MAX_IMAGES = 60
 
 
+def faces_cpu_wanted() -> bool:
+    mode = CONFIG.get("device", "auto")
+    return mode == "cpu" or (mode == "auto" and CONFIG.get("faces_cpu") is True)
+
+
+def start_attempt() -> int:
+    """En qué intento empezar según «Usar»: Procesador → directo; Tarjeta → siempre la tarjeta primero; Automático → lo aprendido."""
+    mode = CONFIG.get("device", "auto")
+    if mode == "cpu":
+        return len(engine.ATTEMPTS) - 1
+    return 0 if mode == "gpu" else CONFIG.get("gpu_attempt", 0)
+
+
 def _load_faces():
     """1.2.0: el que rehace caras (GFPGAN), si sus modelos vienen en el programa. Si algo falla, la app sigue sin él."""
     try:
@@ -154,11 +170,12 @@ def _load_faces():
         if not found:
             log("Caras: no están los modelos (el tipo «Persona» no aparece).")
             return None
-        def remember_cpu() -> None:  # 1.2.2: la tarjeta de esta PC rehace mal las caras
-            CONFIG["faces_cpu"] = True
-            save_config()
+        def remember_cpu() -> None:  # 1.2.2: la tarjeta de esta PC rehace mal las caras (solo se aprende en Automático)
+            if CONFIG.get("device") == "auto":
+                CONFIG["faces_cpu"] = True
+                save_config()
 
-        return faces.FaceRestorer(found[0], found[1], log, cpu_only=CONFIG.get("faces_cpu") is True, on_cpu_fallback=remember_cpu)
+        return faces.FaceRestorer(found[0], found[1], log, cpu_only=faces_cpu_wanted(), on_cpu_fallback=remember_cpu)
     except Exception as exc:  # noqa: BLE001
         log(f"Caras: no se pudieron cargar: {exc!r}")
         return None
@@ -344,10 +361,12 @@ def _worker() -> None:
         started = time.time()
         try:
             assert EXE is not None
-            start = CONFIG.get("gpu_attempt", 0)
+            start = start_attempt()
+            if FACES is not None and kind == "person":
+                FACES.set_cpu_only(faces_cpu_wanted())
             result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind == "person" else None, base=base,
                                     start=start)
-            if job.attempt_used > start:
+            if job.attempt_used > start and CONFIG.get("device") == "auto":
                 # 1.2.1: esta tarjeta necesitó un intento más seguro: las siguientes imágenes empiezan ahí (sin tirar trabajo)
                 CONFIG["gpu_attempt"] = job.attempt_used
                 save_config()
@@ -681,6 +700,8 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG["ui_language"] = body["ui_language"]
                 if body.get("format") in engine.FORMATS:
                     CONFIG["format"] = body["format"]
+                if body.get("device") in DEVICES:
+                    CONFIG["device"] = body["device"]
                 save_config()
                 self.send_json({"ok": True, "cfg": CONFIG})
             elif path == "/api/update/check":

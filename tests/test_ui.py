@@ -125,7 +125,16 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     assert "1024×1024" in page.inner_text("#scaleHelp")
     page.click("#scaleSeg [data-scale='2']")
     page.wait_for_function("document.querySelector('#scaleHelp').textContent.includes('512×512')")
+    # Usar: Automático / Tarjeta / Procesador
+    assert page.locator("#devSeg button.on").inner_text() == "Automático"
+    page.click("#devSeg [data-dev='cpu']")
+    page.wait_for_function("document.querySelector('#devHelp').textContent.startsWith('Procesador')")
+    box = page.locator("#devSeg").bounding_box()
+    panel = page.locator("#more").bounding_box()
+    assert box["x"] + box["width"] <= panel["x"] + panel["width"]  # cabe en el panel
     page.screenshot(path=str(SHOTS / "5-mas-control.png"))
+    page.click("#devSeg [data-dev='auto']")
+    page.wait_for_function("document.querySelector('#devHelp').textContent.startsWith('Automático')")
     page.click("header")  # cerrar el panel
     page.wait_for_selector(".item.sel .st.ok", timeout=15000)  # se volvió a mejorar sola a x2
 

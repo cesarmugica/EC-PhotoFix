@@ -70,6 +70,24 @@ T = {
 '⚙ Más control': ('⚙ More control', '⚙ Mais controle'),
 'Agrandar': ('Enlarge', 'Aumentar'),
 'Formato al guardar': ('Save format', 'Formato ao salvar'),
+'Usar': ('Use', 'Usar'),
+'Automático': ('Automatic', 'Automático'),
+'Tarjeta': ('Graphics', 'Placa'),
+'Procesador': ('Processor', 'Processador'),
+'Procesador: el más seguro. En laptops sencillas puede ser hasta más rápido; en fotos muy detalladas queda un poco menos fino.':
+    ('Processor: the safest. On simple laptops it can even be faster; very detailed photos come out a bit less fine.',
+     'Processador: o mais seguro. Em notebooks simples pode ser até mais rápido; em fotos muito detalhadas fica um pouco menos fino.'),
+'Tarjeta de video: la más fina en PCs con buena tarjeta. Si falla, usa el procesador.':
+    ('Graphics card: the finest on PCs with a good card. If it fails, it uses the processor.',
+     'Placa de vídeo: a mais fina em PCs com placa boa. Se falhar, usa o processador.'),
+'Automático: prueba y recuerda lo que funciona. En tu PC aprendió a usar el procesador.':
+    ('Automatic: it tries and remembers what works. On your PC it learned to use the processor.',
+     'Automático: testa e lembra o que funciona. No seu PC aprendeu a usar o processador.'),
+'Automático: prueba y recuerda lo que funciona. En tu PC aprendió a usar la tarjeta con pedazos más chicos.':
+    ('Automatic: it tries and remembers what works. On your PC it learned to use the graphics card with smaller pieces.',
+     'Automático: testa e lembra o que funciona. No seu PC aprendeu a usar a placa com pedaços menores.'),
+'Automático: prueba y recuerda lo que funciona en tu PC.': ('Automatic: it tries and remembers what works on your PC.',
+                                                          'Automático: testa e lembra o que funciona no seu PC.'),
 'PNG: la mejor calidad. JPG: pesa menos (sin transparencia). WebP: ligera y con transparencia.':
     ('PNG: best quality. JPG: smaller file (no transparency). WebP: light and with transparency.',
      'PNG: a melhor qualidade. JPG: arquivo menor (sem transparência). WebP: leve e com transparência.'),
