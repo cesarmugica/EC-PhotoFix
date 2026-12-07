@@ -171,7 +171,7 @@ def test_resultado_negro_se_reintenta(tmp_path, fake_log, monkeypatch):
     monkeypatch.setenv("FAKE_BLACK", "auto")  # negro con pedazos automáticos; bien con pedazos chicos
     job = engine.Job()
     out = engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, job, log)
-    assert job.device == "gpu" and "-t 64" in fake_log.read_text().splitlines()[-1]
+    assert job.device == "gpu" and "-t 128" in fake_log.read_text().splitlines()[-1] and job.attempt_used == 1
     assert not engine.broken_output(tmp_path / "f.png", out)
     monkeypatch.setenv("FAKE_BLACK", "gpu")  # negro con la tarjeta: se hace con el procesador
     job = engine.Job()
@@ -204,3 +204,11 @@ def test_intensidad_mezcla_con_el_original(tmp_path):
     out = engine.save_result(res, tmp_path, "f.png", "png", original=src, strength=0)
     with Image.open(out) as im:
         assert im.tobytes() == base.tobytes()
+
+
+def test_empezar_en_el_intento_recordado(tmp_path, fake_log):
+    """1.2.1: si la PC ya sabe que necesita pedazos chicos, no se tira trabajo en el intento rápido."""
+    job = engine.Job()
+    engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, job, log, start=2)
+    lines = fake_log.read_text().splitlines()
+    assert len(lines) == 1 and "-t 64" in lines[0] and job.attempt == 1 and job.attempt_used == 2

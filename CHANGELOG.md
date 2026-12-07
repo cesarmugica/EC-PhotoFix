@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 1.2.1
+
+- 🧠 **Ya no parece que termina y vuelve a empezar.** En algunas tarjetas de video (sobre todo las integradas de laptop), el modo rápido sale en negro y había que repetir la imagen con pedazos más chicos. Ahora EC-PhotoFix **recuerda** qué funciona en tu PC y las siguientes imágenes empiezan directo así, sin tirar trabajo. También se agregó un paso intermedio (pedazos medianos), más rápido que los chicos.
+- Si alguna vez tiene que repetir, ahora lo dice claro: «Mejorando tu imagen (intento 2)… tu tarjeta de video necesita pedazos más chicos».
+
 ## 1.2.0
 
 - 🙂 **Nuevo tipo «Persona»: rehace las caras.** Si la foto tiene caras, EC-PhotoFix las encuentra solo y les rehace ojos, nariz y boca con GFPGAN, en lugar de inventarlas como pintura. Sirve mucho en fotos viejas, borrosas o donde las caras salen chiquitas.

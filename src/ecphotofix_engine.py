@@ -159,6 +159,9 @@ class Job:
     proc: subprocess.Popen | None = None
     device: str = ""  # "gpu" o "cpu": con qué se hizo
     faces: int = 0    # 1.2.0: cuántas caras se rehicieron (-1 = fallaron)
+    attempt: int = 0          # 1.2.1: en qué intento va (1 = el primero de esta imagen)
+    attempts_total: int = 0
+    attempt_used: int = -1    # cuál de ATTEMPTS funcionó (para recordarlo)
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -194,12 +197,22 @@ def broken_output(src: Path, dst: Path) -> bool:
     return dark_out - dark_in > 0.2 or (mean_in > 16 and mean_out < mean_in * 0.35)
 
 
+# Intentos, del más rápido al más seguro: tarjeta con pedazos automáticos → medianos → chicos → procesador.
+# 1.2.1: la app recuerda cuál funcionó en esta PC (ajuste «gpu_attempt») y las siguientes empiezan ahí.
+ATTEMPTS = ([], ["-t", "128"], ["-t", "64"], ["-g", "-1", "-t", "64"])
+
+
 def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job: Job,
-                   log: Callable[[str], None], attempts: list[list[str]] | None = None) -> None:
-    """Corre Real-ESRGAN. Intentos: GPU con pedazos automáticos → GPU con pedazos chicos → procesador."""
-    attempts = attempts or [[], ["-t", "64"], ["-g", "-1", "-t", "64"]]
+                   log: Callable[[str], None], attempts: list[list[str]] | tuple | None = None, start: int = 0) -> int:
+    """Corre Real-ESRGAN empezando en el intento «start». Regresa el número del intento que funcionó."""
+    attempts = list(attempts or ATTEMPTS)
+    start = max(0, min(start, len(attempts) - 1))
+    job.attempts_total = len(attempts) - start
     last_error = ""
     for n, extra in enumerate(attempts):
+        if n < start:
+            continue
+        job.attempt = n - start + 1
         if job.cancelled:
             raise EngineError("Cancelado.")
         with contextlib.suppress(OSError):
@@ -235,7 +248,8 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
         if code == 0 and dst.is_file() and dst.stat().st_size > 0:
             # 1.0.2: con algunas tarjetas sale todo (o parte) en negro sin avisar: eso también es un intento fallido
             if not broken_output(src, dst):
-                return
+                job.attempt_used = n
+                return n
             tail = ["el resultado salió negro"]
         last_error = " | ".join(tail) or f"código {code}"
         log(f"Real-ESRGAN intento {n + 1} falló: {last_error}")
@@ -246,7 +260,7 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
 # Mejorar una imagen completa
 # ---------------------------------------------------------------------------
 def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, log: Callable[[str], None],
-            faces=None, base: Path | None = None) -> Path:
+            faces=None, base: Path | None = None, start: int = 0) -> Path:
     """Mejora «src» y deja el resultado en «work/resultado.png». Regresa esa ruta.
 
     También deja «work/base.png» (lo de Real-ESRGAN, sin caras rehechas): si luego solo se cambia entre
@@ -271,7 +285,7 @@ def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, l
     model, model_scale = plan(kind, scale)
     raw_out = work / "salida-modelo.png"
     job.stage = "enhance"
-    run_realesrgan(exe, rgb_in, raw_out, model, model_scale, job, log)
+    run_realesrgan(exe, rgb_in, raw_out, model, model_scale, job, log, start=start)
     job.stage = "finish"
     target = (im.width * scale, im.height * scale)
     with Image.open(raw_out) as out:

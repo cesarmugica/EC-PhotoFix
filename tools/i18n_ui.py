@@ -34,6 +34,10 @@ T = {
 'Rueda del ratón: acercar · arrastra para moverte': ('Mouse wheel: zoom in · drag to move around', 'Roda do mouse: aproximar · arraste para se mover'),
 '✨ Mejorando tu imagen…': ('✨ Enhancing your image…', '✨ Melhorando sua imagem…'),
 'Ya casi…': ('Almost there…', 'Quase lá…'),
+'✨ Mejorando tu imagen (intento {0})…': ('✨ Enhancing your image (attempt {0})…', '✨ Melhorando sua imagem (tentativa {0})…'),
+'{0}% · tu tarjeta de video necesita pedazos más chicos: tarda más, pero sale bien. Las siguientes ya empiezan así.':
+    ('{0}% · your graphics card needs smaller pieces: it takes longer, but it comes out right. The next ones start this way.',
+     '{0}% · sua placa de vídeo precisa de pedaços menores: demora mais, mas sai certo. As próximas já começam assim.'),
 '{0}% · en una PC sin tarjeta potente tarda más': ('{0}% · it takes longer on a PC without a powerful graphics card',
                                                     '{0}% · num PC sem placa de vídeo potente demora mais'),
 '✖ Cancelar': ('✖ Cancel', '✖ Cancelar'),

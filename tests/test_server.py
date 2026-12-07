@@ -151,8 +151,10 @@ def test_seguridad(server, tmp_path):
 
 
 def test_ajustes_se_guardan(server):
-    assert call("/api/settings", {"format": "webp", "ui_language": "pt"})[1]["cfg"] == {"ui_language": "pt", "format": "webp"}
-    assert call("/api/settings", {"format": "exe", "ui_language": "xx"})[1]["cfg"] == {"ui_language": "pt", "format": "webp"}
+    cfg = call("/api/settings", {"format": "webp", "ui_language": "pt"})[1]["cfg"]
+    assert (cfg["ui_language"], cfg["format"]) == ("pt", "webp")
+    cfg = call("/api/settings", {"format": "exe", "ui_language": "xx", "gpu_attempt": 3})[1]["cfg"]
+    assert (cfg["ui_language"], cfg["format"], cfg["gpu_attempt"]) == ("pt", "webp", 0)  # la ventana no cambia el intento
     st, html = call("/")
     assert b'<html lang="pt">' in html
     call("/api/settings", {"format": "png", "ui_language": "es"})
@@ -165,3 +167,33 @@ def test_segunda_copia_no_arranca_otra(server):
                        timeout=20, capture_output=True)
     assert r.returncode == 0
     assert call("/api/ping")[0] == 200
+
+
+def test_recuerda_el_intento_que_funciona(tmp_path, fake_log):
+    """1.2.1: con una tarjeta que entrega negro en el modo rápido, la segunda imagen ya empieza con pedazos medianos."""
+    global PORT
+    env = dict(os.environ, ECPF_HOME=str(tmp_path / "home"), HOME=str(tmp_path / "user"), FAKE_BLACK="auto")
+    old, PORT = PORT, 8896
+    p = subprocess.Popen([sys.executable, str(SRC / "ecphotofix_server.py"), "--no-browser", "--stay", "--port", str(PORT)], env=env)
+    try:
+        for _ in range(50):
+            try:
+                if call("/api/ping")[0] == 200:
+                    break
+            except OSError:
+                time.sleep(0.1)
+        a = upload(make_photo(tmp_path / "a.jpg"))[1]["id"]
+        call("/api/enhance", {"ids": [a]})
+        assert wait_done(a)["status"] == "done"
+        assert len(fake_log.read_text().splitlines()) == 2  # rápido (negro) + medianos
+        cfg = json.loads((tmp_path / "home" / "config.json").read_text())
+        assert cfg["gpu_attempt"] == 1
+        b = upload(make_photo(tmp_path / "b.jpg"))[1]["id"]
+        call("/api/enhance", {"ids": [b]})
+        assert wait_done(b)["status"] == "done"
+        lines = fake_log.read_text().splitlines()
+        assert len(lines) == 3 and "-t 128" in lines[-1]  # la segunda, a la primera
+    finally:
+        PORT = old
+        p.terminate()
+        p.wait(5)

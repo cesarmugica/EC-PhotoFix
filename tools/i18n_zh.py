@@ -26,6 +26,8 @@ ZH = {
 'Rueda del ratón: acercar · arrastra para moverte': '鼠标滚轮：放大 · 拖动：移动',
 '✨ Mejorando tu imagen…': '✨ 正在提升你的图片…',
 'Ya casi…': '马上就好…',
+'✨ Mejorando tu imagen (intento {0})…': '✨ 正在提升你的图片（第 {0} 次尝试）…',
+'{0}% · tu tarjeta de video necesita pedazos más chicos: tarda más, pero sale bien. Las siguientes ya empiezan así.': '{0}% · 你的显卡需要更小的分块：会慢一些，但结果正确。之后的图片会直接这样处理。',
 '{0}% · en una PC sin tarjeta potente tarda más': '{0}% · 没有高性能显卡的电脑会慢一些',
 '✖ Cancelar': '✖ 取消',
 'Se mejora en cuanto termine la anterior.': '上一张完成后就会开始处理。',

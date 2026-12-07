@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -89,7 +89,7 @@ def _no_window_flags() -> int:
 # ---------------------------------------------------------------------------
 CONFIG_PATH = HOME / "config.json"
 CONFIG_LOCK = threading.Lock()
-DEFAULT_CONFIG = {"ui_language": "", "format": "png"}
+DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0}  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
 
 
 def _installer_language() -> str:
@@ -111,6 +111,8 @@ def load_config() -> dict:
         cfg["ui_language"] = _installer_language()
     if cfg["format"] not in engine.FORMATS:
         cfg["format"] = "png"
+    if not isinstance(cfg["gpu_attempt"], int) or not 0 <= cfg["gpu_attempt"] < len(engine.ATTEMPTS):
+        cfg["gpu_attempt"] = 0
     return cfg
 
 
@@ -181,6 +183,7 @@ def public_image(item: dict) -> dict:
     out = {k: item.get(k) for k in keys}
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
+    out["attempt"] = job.attempt if job and item["status"] == "working" else 0
     out["has_result"] = bool(item.get("result"))
     out["queue_pos"] = QUEUE.index(item["id"]) + 1 if item["id"] in QUEUE else 0
     return out
@@ -335,7 +338,14 @@ def _worker() -> None:
         started = time.time()
         try:
             assert EXE is not None
-            result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind == "person" else None, base=base)
+            start = CONFIG.get("gpu_attempt", 0)
+            result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind == "person" else None, base=base,
+                                    start=start)
+            if job.attempt_used > start:
+                # 1.2.1: esta tarjeta necesitó un intento más seguro: las siguientes imágenes empiezan ahí (sin tirar trabajo)
+                CONFIG["gpu_attempt"] = job.attempt_used
+                save_config()
+                log(f"Recordado: en esta PC Real-ESRGAN funciona con {engine.ATTEMPTS[job.attempt_used] or 'pedazos automáticos'}")
             with LOCK:
                 if image_id in IMAGES:
                     new_base = work / "base.png"
