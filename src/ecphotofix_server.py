@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 

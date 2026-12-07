@@ -1,4 +1,9 @@
 {
+  "1.0.2": {
+    "en": "- ⬛ **Fixed: sometimes the enhanced image came out completely black.** With some graphics cards, the program that enhances images finished “fine” but delivered black. Now EC-PhotoFix checks it: if it comes out black (fully or in pieces), it tries again by itself with smaller pieces and, if needed, with the processor.",
+    "pt": "- ⬛ **Corrigido: às vezes a imagem melhorada saía toda preta.** Com algumas placas de vídeo, o programa que melhora as imagens terminava «bem», mas entregava preto. Agora o EC-PhotoFix confere: se sair preta (toda ou em pedaços), tenta de novo sozinho com pedaços menores e, se precisar, com o processador.",
+    "zh": "- ⬛ **已修复：提升后的图片有时全黑。** 在某些显卡上，提升图片的程序显示“完成”，但输出的是黑色。现在 EC-PhotoFix 会检查：如果结果全黑或部分发黑，会自动用更小的分块重试，必要时改用处理器。"
+  },
   "1.0.1": {
     "en": "- 📷 **No longer mistakes photos for drawings**: black-and-white photos and portraits with lots of plain background (white or black) were recognized as “Logo or drawing” and came out looking like a cartoon. Now EC-PhotoFix looks at the image's texture, not its colors. If it's ever unsure, it treats it as a photo.\n- 🖥️ If you make the window smaller, the title no longer splits in two and the **💾 Save** button is no longer cut off.",
     "pt": "- 📷 **Não confunde mais fotos com desenhos**: fotos em preto e branco e retratos com muito fundo liso (branco ou preto) eram reconhecidos como «Logo ou desenho» e ficavam com cara de desenho animado. Agora o EC-PhotoFix olha a textura da imagem, não as cores. Se ficar em dúvida, trata como foto.\n- 🖥️ Se você diminuir a janela, o título não se divide mais em dois e o botão **💾 Salvar** não fica mais cortado.",

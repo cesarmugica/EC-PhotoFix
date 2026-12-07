@@ -164,3 +164,26 @@ def test_guardar_nunca_sobrescribe(tmp_path):
                                                 "photo-enhanced.webp"]
     with Image.open(c) as im:
         assert im.mode == "RGB" and im.getpixel((2, 2)) == (255, 255, 255)  # transparente → blanco en JPG
+
+
+def test_resultado_negro_se_reintenta(tmp_path, fake_log, monkeypatch):
+    """1.0.2: con algunas tarjetas Real-ESRGAN termina sin error pero entrega todo negro."""
+    monkeypatch.setenv("FAKE_BLACK", "auto")  # negro con pedazos automáticos; bien con pedazos chicos
+    job = engine.Job()
+    out = engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, job, log)
+    assert job.device == "gpu" and "-t 64" in fake_log.read_text().splitlines()[-1]
+    assert not engine.broken_output(tmp_path / "f.png", out)
+    monkeypatch.setenv("FAKE_BLACK", "gpu")  # negro con la tarjeta: se hace con el procesador
+    job = engine.Job()
+    engine.enhance(EXE, make_photo(tmp_path / "g.png"), tmp_path / "w2", "photo", 4, job, log)
+    assert job.device == "cpu"
+    monkeypatch.setenv("FAKE_BLACK", "all")
+    with pytest.raises(engine.EngineError):
+        engine.enhance(EXE, make_photo(tmp_path / "h.png"), tmp_path / "w3", "photo", 4, engine.Job(), log)
+
+
+def test_imagen_oscura_de_verdad_no_cuenta_como_falla(tmp_path):
+    dark = Image.new("RGB", (100, 100), (3, 3, 3))
+    dark.save(tmp_path / "noche.png")
+    dark.resize((400, 400)).save(tmp_path / "noche4.png")
+    assert not engine.broken_output(tmp_path / "noche.png", tmp_path / "noche4.png")

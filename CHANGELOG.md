@@ -1,5 +1,9 @@
 # Cambios de EC-PhotoFix
 
+## 1.0.2
+
+- ⬛ **Arreglado: a veces la imagen mejorada salía toda negra.** Con algunas tarjetas de video, el programa que mejora las imágenes terminaba «bien» pero entregaba negro. Ahora EC-PhotoFix lo revisa: si sale negra (toda o a pedazos), lo vuelve a intentar solo con pedazos más chicos y, si hace falta, con el procesador.
+
 ## 1.0.1
 
 - 📷 **Ya no confunde fotos con dibujos**: las fotos en blanco y negro y los retratos con mucho fondo liso (blanco o negro) se reconocían como «Logo o dibujo» y quedaban como de caricatura. Ahora EC-PhotoFix se fija en la textura de la imagen y no en sus colores. Si alguna vez duda, la trata como foto.

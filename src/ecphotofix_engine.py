@@ -173,6 +173,26 @@ def _no_window() -> int:
     return getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if IS_WINDOWS else 0
 
 
+def _dark_share(path: Path) -> tuple[float, float]:
+    """(qué parte de la imagen es casi negra, brillo promedio), en una versión chiquita."""
+    with Image.open(path) as im:
+        im = im.convert("L")
+        im.thumbnail((256, 256))
+        hist = im.histogram()
+    total = max(1, sum(hist))
+    return sum(hist[:8]) / total, sum(i * n for i, n in enumerate(hist)) / total
+
+
+def broken_output(src: Path, dst: Path) -> bool:
+    """¿Real-ESRGAN entregó negro (todo o a pedazos) donde el original no lo es?"""
+    try:
+        dark_in, mean_in = _dark_share(src)
+        dark_out, mean_out = _dark_share(dst)
+    except (OSError, ValueError):
+        return True
+    return dark_out - dark_in > 0.2 or (mean_in > 16 and mean_out < mean_in * 0.35)
+
+
 def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job: Job,
                    log: Callable[[str], None], attempts: list[list[str]] | None = None) -> None:
     """Corre Real-ESRGAN. Intentos: GPU con pedazos automáticos → GPU con pedazos chicos → procesador."""
@@ -189,6 +209,7 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
         job.percent = 0.0
         log("Real-ESRGAN: " + " ".join(cmd[1:]))
         tail: list[str] = []
+        info: list[str] = []
         try:
             job.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, cwd=str(exe.parent),
                                         creationflags=_no_window())
@@ -202,12 +223,19 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
                 job.percent = min(100.0, float(m.group(1)))
             elif line:
                 tail = (tail + [line])[-8:]
+                if len(info) < 4:
+                    info.append(line)  # qué tarjeta usó (p. ej. «[0 Intel(R) UHD Graphics]  queueC=…»)
         code = job.proc.wait()
         job.proc = None
         if job.cancelled:
             raise EngineError("Cancelado.")
+        if info:
+            log("Real-ESRGAN dice: " + " | ".join(info))
         if code == 0 and dst.is_file() and dst.stat().st_size > 0:
-            return
+            # 1.0.2: con algunas tarjetas sale todo (o parte) en negro sin avisar: eso también es un intento fallido
+            if not broken_output(src, dst):
+                return
+            tail = ["el resultado salió negro"]
         last_error = " | ".join(tail) or f"código {code}"
         log(f"Real-ESRGAN intento {n + 1} falló: {last_error}")
     raise EngineError("Tu tarjeta de video no pudo con esta imagen y tampoco el procesador. Prueba con una imagen más chica o con x2.")
