@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.3.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -189,6 +189,7 @@ def public_image(item: dict) -> dict:
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
     out["attempt"] = job.attempt if job and item["status"] == "working" else 0
+    out["device_now"] = job.device if job and item["status"] == "working" else ""
     out["has_result"] = bool(item.get("result"))
     out["queue_pos"] = QUEUE.index(item["id"]) + 1 if item["id"] in QUEUE else 0
     return out

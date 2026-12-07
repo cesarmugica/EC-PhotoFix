@@ -199,7 +199,57 @@ def broken_output(src: Path, dst: Path) -> bool:
 
 # Intentos, del más rápido al más seguro: tarjeta con pedazos automáticos → medianos → chicos → procesador.
 # 1.2.1: la app recuerda cuál funcionó en esta PC (ajuste «gpu_attempt») y las siguientes empiezan ahí.
-ATTEMPTS = ([], ["-t", "128"], ["-t", "64"], ["-g", "-1", "-t", "64"])
+ATTEMPTS = ([], ["-t", "128"], ["-t", "64"], ["cpu"])
+# 1.3.0: el último intento ya NO es «-g -1» (esta versión de realesrgan-ncnn-vulkan no sabe usar el procesador):
+# es onnxruntime en el procesador, en precisión completa, con los Real-ESRGAN compactos (convert_upscalers.py).
+CPU_MODELS = {"photo": "realesr-general-x4v3.onnx", "art": "realesr-animevideov3.onnx"}
+CPU_TILE, CPU_PAD = 192, 12
+_CPU_SESSIONS: dict = {}
+
+
+def cpu_models_dir(exe: Path) -> Path:
+    override = os.environ.get("ECPF_CPU_MODELS")
+    return Path(override) if override else exe.parent / "models-cpu"
+
+
+def run_cpu(exe: Path, src: Path, dst: Path, model: str, job: Job, log: Callable[[str], None]) -> bool:
+    """Agranda x4 con el procesador (onnxruntime, por pedazos con margen). False si faltan los modelos o falla."""
+    try:
+        import numpy as np
+        import onnxruntime as ort
+    except ImportError:
+        log("Procesador: falta onnxruntime")
+        return False
+    name = CPU_MODELS["art" if "anime" in model else "photo"]
+    path = cpu_models_dir(exe) / name
+    if not path.is_file():
+        log(f"Procesador: falta el modelo {path}")
+        return False
+    sess = _CPU_SESSIONS.get(path)
+    if sess is None:
+        opts = ort.SessionOptions()
+        opts.log_severity_level = 3
+        sess = _CPU_SESSIONS[path] = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+    with Image.open(src) as im:
+        img = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    h, w = img.shape[:2]
+    out = np.zeros((h * 4, w * 4, 3), dtype=np.uint8)
+    tiles = [(y, x) for y in range(0, h, CPU_TILE) for x in range(0, w, CPU_TILE)]
+    for n, (y, x) in enumerate(tiles):
+        if job.cancelled:
+            return False
+        y1, x1 = min(h, y + CPU_TILE), min(w, x + CPU_TILE)
+        py0, px0 = max(0, y - CPU_PAD), max(0, x - CPU_PAD)
+        py1, px1 = min(h, y1 + CPU_PAD), min(w, x1 + CPU_PAD)
+        piece = np.ascontiguousarray(img[py0:py1, px0:px1].transpose(2, 0, 1)[None])
+        res = sess.run(None, {"input": piece})[0][0].transpose(1, 2, 0)
+        oy, ox = (y - py0) * 4, (x - px0) * 4
+        res = res[oy:oy + (y1 - y) * 4, ox:ox + (x1 - x) * 4]
+        out[y * 4:y1 * 4, x * 4:x1 * 4] = (np.clip(res, 0, 1) * 255.0 + 0.5).astype(np.uint8)
+        job.percent = (n + 1) * 100.0 / len(tiles)
+    Image.fromarray(out, "RGB").save(dst, compress_level=1)
+    log(f"Procesador: {name}, {len(tiles)} pedazos")
+    return True
 
 
 def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job: Job,
@@ -217,9 +267,25 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
             raise EngineError("Cancelado.")
         with contextlib.suppress(OSError):
             dst.unlink()
+        if extra == ["cpu"]:
+            job.device, job.percent = "cpu", 0.0
+            log("Procesador (onnxruntime): intento " + str(n + 1))
+            try:
+                ok = run_cpu(exe, src, dst, model, job, log)
+            except Exception as exc:  # noqa: BLE001
+                log(f"Procesador falló: {exc!r}")
+                ok = False
+            if job.cancelled:
+                raise EngineError("Cancelado.")
+            if ok and not broken_output(src, dst):
+                job.attempt_used = n
+                return n
+            last_error = "el procesador no pudo"
+            log(f"Real-ESRGAN intento {n + 1} falló: {last_error}")
+            continue
         cmd = [str(exe), "-i", str(src), "-o", str(dst), "-n", model, "-s", str(scale), "-m", str(models_dir(exe)),
                "-f", "png", *extra]
-        job.device = "cpu" if "-g" in extra else "gpu"
+        job.device = "gpu"
         job.percent = 0.0
         log("Real-ESRGAN: " + " ".join(cmd[1:]))
         tail: list[str] = []

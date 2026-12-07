@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 1.3.0
+
+- 🖥️ **Respaldo de verdad con el procesador.** Si tu tarjeta de video no puede con una imagen (en algunas tarjetas integradas sale negra), EC-PhotoFix ahora la mejora con el procesador, con un modelo ligero de Real-ESRGAN que no se equivoca así. Antes ese respaldo fallaba y salía «No se pudo mejorar». Tarda un poco más, pero sale bien, y la app lo recuerda para las siguientes imágenes.
+- Mientras trabaja con el procesador, la ventana lo dice: «con el procesador (tu tarjeta de video no pudo)».
+
 ## 1.2.2
 
 - 🙂 **Arreglado: en algunas PCs la cara salía como un negativo de foto (un rombo encima de la cara).** Algunas tarjetas de video integradas rehacen mal las caras. Ahora EC-PhotoFix revisa cada cara rehecha: si no se parece a la original, la rehace con el procesador y **lo recuerda** para las siguientes. Si aun así no sale bien, deja esa cara como estaba en lugar de pegar algo raro.

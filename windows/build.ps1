@@ -89,6 +89,24 @@ foreach ($name in $faceModels.Keys) {
   if ($h -ne $faceModels[$name]) { throw "La huella de $name no coincide ($h)." }
 }
 Invoke-WebRequest -Uri "$faceRelease/LICENSE-GFPGAN.txt" -OutFile (Join-Path $appDir 'LICENSE-GFPGAN.txt')
+
+# --- Respaldo con el procesador (1.3.0): Real-ESRGAN compactos en ONNX (BSD-3), desde los pesos oficiales
+#     por .github/workflows/modelos.yml (convert_upscalers.py). Huellas fijas.
+$cpuRelease = 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-cpu-1'
+$cpuModels = @{
+  'realesr-general-x4v3.onnx' = 'E859A54006946DF52E810EA79C6BA71EF522ED1B6F8B04AE1646D66EDDDCE293'
+  'realesr-animevideov3.onnx' = 'C27BA6ED703C67738A8778C978A6FC9B5523811984398B9ECFD7EDC35D86D3A9'
+}
+$cpuDir = Join-Path $bin 'models-cpu'
+New-Item -ItemType Directory -Force -Path $cpuDir | Out-Null
+foreach ($name in $cpuModels.Keys) {
+  $dest = Join-Path $cpuDir $name
+  Invoke-WebRequest -Uri "$cpuRelease/$name" -OutFile $dest
+  $h = (Get-FileHash $dest -Algorithm SHA256).Hash
+  if ($h -ne $cpuModels[$name]) { throw "La huella de $name no coincide ($h)." }
+}
+# Que el respaldo con el procesador funcione de verdad en Windows: agrandar una imagen chiquita con onnxruntime
+Invoke-Checked 'python' @('-c', "import onnxruntime as o, numpy as n, sys; s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); y = s.run(None, {'input': n.random.rand(1, 3, 40, 52).astype('float32')})[0]; assert y.shape == (1, 3, 160, 208), y.shape; print('Respaldo con el procesador: OK', y.shape)", (Join-Path $cpuDir 'realesr-general-x4v3.onnx'))
 # Que el modelo de caras abra con onnxruntime de este programa (en el procesador; DirectML necesita tarjeta)
 Invoke-Checked 'python' @('-c', "import onnxruntime as o, sys; print('onnxruntime', o.__version__, o.get_available_providers()); s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); print('GFPGAN abre:', [i.shape for i in s.get_inputs()])", (Join-Path $faceDir 'gfpgan-1.4-fp16.onnx'))
 Get-ChildItem $bin -Recurse | ForEach-Object { Write-Host ("  {0,-40} {1,10:N0}" -f $_.Name, $_.Length) }

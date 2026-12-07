@@ -123,15 +123,34 @@ def test_conserva_la_transparencia(tmp_path):
 
 
 def test_respaldo_con_procesador(tmp_path, fake_log, monkeypatch):
+    """1.3.0: si la tarjeta falla en todo, se hace con onnxruntime en el procesador (no con «-g -1», que no existe)."""
     monkeypatch.setenv("FAKE_FAIL", "gpu")
     job = engine.Job()
-    engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, job, log)
+    out = engine.enhance(EXE, make_photo(tmp_path / "f.png", (300, 200)), tmp_path / "w", "photo", 4, job, log)
+    assert job.device == "cpu" and job.attempt_used == len(engine.ATTEMPTS) - 1
+    assert all("-g" not in line for line in fake_log.read_text().splitlines())
+    with Image.open(out) as im:
+        assert im.size == (1200, 800)
+    # el resultado del procesador va pedazo por pedazo sin dejar huecos: igual al original agrandado
+    with Image.open(tmp_path / "f.png") as src:
+        ref = src.convert("RGB").resize((1200, 800), Image.Resampling.NEAREST)
+        with Image.open(out) as im:
+            assert im.convert("RGB").tobytes() == ref.tobytes()
+
+
+def test_procesador_para_dibujos_y_sin_modelos(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_FAIL", "gpu")
+    job = engine.Job()
+    engine.enhance(EXE, make_logo(tmp_path / "l.png"), tmp_path / "w", "art", 2, job, log)
     assert job.device == "cpu"
-    assert "-g -1" in fake_log.read_text().splitlines()[-1]
+    monkeypatch.setenv("ECPF_CPU_MODELS", str(tmp_path / "nada"))
+    with pytest.raises(engine.EngineError, match="tarjeta de video"):
+        engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w2", "photo", 4, engine.Job(), log)
 
 
 def test_error_claro_si_todo_falla(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_FAIL", "all")
+    monkeypatch.setenv("ECPF_CPU_MODELS", str(tmp_path / "nada"))
     with pytest.raises(engine.EngineError, match="tarjeta de video"):
         engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, engine.Job(), log)
 
@@ -173,11 +192,11 @@ def test_resultado_negro_se_reintenta(tmp_path, fake_log, monkeypatch):
     out = engine.enhance(EXE, make_photo(tmp_path / "f.png"), tmp_path / "w", "photo", 4, job, log)
     assert job.device == "gpu" and "-t 128" in fake_log.read_text().splitlines()[-1] and job.attempt_used == 1
     assert not engine.broken_output(tmp_path / "f.png", out)
-    monkeypatch.setenv("FAKE_BLACK", "gpu")  # negro con la tarjeta: se hace con el procesador
+    monkeypatch.setenv("FAKE_BLACK", "all")  # negro con la tarjeta siempre: se hace con el procesador
     job = engine.Job()
     engine.enhance(EXE, make_photo(tmp_path / "g.png"), tmp_path / "w2", "photo", 4, job, log)
     assert job.device == "cpu"
-    monkeypatch.setenv("FAKE_BLACK", "all")
+    monkeypatch.setenv("ECPF_CPU_MODELS", str(tmp_path / "nada"))  # y sin procesador: error claro
     with pytest.raises(engine.EngineError):
         engine.enhance(EXE, make_photo(tmp_path / "h.png"), tmp_path / "w3", "photo", 4, engine.Job(), log)
 

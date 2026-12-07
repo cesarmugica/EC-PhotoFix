@@ -60,6 +60,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
+Los modelos bin\models-cpu\realesr-general-x4v3.onnx y realesr-animevideov3.onnx (respaldo con el
+procesador) son de Real-ESRGAN, convertidos a ONNX sin cambiar la red; misma licencia BSD-3 de arriba.
+
 ======================================================================
 GFPGAN v1.4 (TencentARC) — bin\models-caras\gfpgan-1.4-fp16.onnx
 https://github.com/TencentARC/GFPGAN

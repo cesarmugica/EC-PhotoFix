@@ -31,7 +31,7 @@ Baja `EC-PhotoFix-Setup-x.y.z.exe` de la [última versión](https://github.com/c
 
 | Parte | Qué usa |
 |---|---|
-| Mejorar | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) versión ncnn-Vulkan (ya compilada; sin Python ni CUDA). Modelos `realesrgan-x4plus` (fotos), `realesrgan-x4plus-anime` y `realesr-animevideov3-x2` (dibujos). Procesa por pedazos; si la tarjeta falla, reintenta con pedazos chicos y luego con el procesador. |
+| Mejorar | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) versión ncnn-Vulkan (ya compilada; sin Python ni CUDA). Modelos `realesrgan-x4plus` (fotos), `realesrgan-x4plus-anime` y `realesr-animevideov3-x2` (dibujos). Procesa por pedazos; si la tarjeta falla (o sale negra), reintenta con pedazos más chicos y luego con el procesador: `realesr-general-x4v3` / `realesr-animevideov3` en ONNX con onnxruntime (convertidos por `convert_upscalers.py`). Recuerda qué funcionó en cada PC. |
 | Programa | Servidor local en Python (`127.0.0.1:8797`) + ventana HTML en Edge en modo app. |
 | Caras | GFPGAN 1.4 + RetinaFace en ONNX (convertidos desde los pesos oficiales por `.github/workflows/modelos.yml`), con onnxruntime-directml (cualquier tarjeta) y respaldo en el procesador. |
 | Imágenes | Pillow (+ pillow-heif para fotos de iPhone), NumPy. |

@@ -22,6 +22,24 @@ def _fake_env(tmp: Path) -> None:
     os.environ["ECPF_MODELS"] = str(models)
     os.environ["ECPF_HOME"] = str(tmp / "home")
     os.environ["FAKE_LOG"] = str(tmp / "fake.log")
+    os.environ["ECPF_CPU_MODELS"] = str(_fake_cpu_models(tmp / "models-cpu"))
+
+
+def _fake_cpu_models(folder: Path) -> Path:
+    """Los Real-ESRGAN compactos sustitutos para el respaldo con el procesador: agrandan x4 (vecino más cercano)."""
+    import numpy as np
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("realesr-general-x4v3.onnx", "realesr-animevideov3.onnx"):
+        x = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, "h", "w"])
+        y = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 3, "h4", "w4"])
+        scales = numpy_helper.from_array(np.array([1, 1, 4, 4], np.float32), "scales")
+        node = helper.make_node("Resize", ["input", "", "scales"], ["output"], mode="nearest")
+        g = helper.make_graph([node], "x4", [x], [y], initializer=[scales])
+        onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(folder / name))
+    return folder
 
 
 _SESSION_TMP = Path(os.environ.get("ECPF_TEST_TMP", "/tmp/ecpf-tests"))
