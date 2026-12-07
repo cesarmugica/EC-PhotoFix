@@ -1,0 +1,104 @@
+# ============================================================
+#  EC-PhotoFix — genera el instalador de Windows
+#  Lo corre GitHub Actions (ver .github/workflows/windows-installer.yml).
+#  A mano: Python 3.12 + PyInstaller + Pillow + pillow-heif + Inno Setup 6, y:
+#    powershell -ExecutionPolicy Bypass -File .\windows\build.ps1
+#  Resultado: windows\out\EC-PhotoFix-Setup-<versión>.exe
+# ============================================================
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$scriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
+$projectRoot = (Resolve-Path (Join-Path $scriptDir '..')).Path
+$srcRoot     = Join-Path $projectRoot 'src'
+
+function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList = @()) {
+  & $FilePath @ArgumentList
+  if ($LASTEXITCODE -ne 0) { throw "$FilePath terminó con código $LASTEXITCODE" }
+}
+
+$version = (Select-String -Path (Join-Path $srcRoot 'ecphotofix_server.py') -Pattern '^APP_VERSION = "(.+)"').Matches[0].Groups[1].Value
+Write-Host "EC-PhotoFix $version" -ForegroundColor Cyan
+
+$distDir = Join-Path $scriptDir 'dist'
+$outDir  = Join-Path $scriptDir 'out'
+$appDir  = Join-Path $distDir 'ecphotofix'
+New-Item -ItemType Directory -Force -Path $distDir, $outDir | Out-Null
+
+# --- Fecha de publicación (hora de Ciudad de México) ---
+try { $tz = [TimeZoneInfo]::FindSystemTimeZoneById('Central Standard Time (Mexico)') } catch { $tz = [TimeZoneInfo]::Local }
+$buildDate = [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $tz).ToString('yyyy-MM-dd HH:mm')
+Set-Content -Path (Join-Path $srcRoot 'ecphotofix_build.py') -Value "BUILD_DATE = `"$buildDate`"" -Encoding ascii
+
+# --- Programa (PyInstaller, carpeta, sin consola) ---
+Write-Host 'Compilando EC-PhotoFix...'
+Invoke-Checked 'python' @(
+  '-m', 'PyInstaller', '--clean', '--noconfirm', '--onedir', '--noconsole',
+  '--name', 'ecphotofix',
+  '--icon', (Join-Path $srcRoot 'web\img\ecphotofix.ico'),
+  '--add-data', "$(Join-Path $srcRoot 'web');web",
+  '--paths', $srcRoot,
+  '--hidden-import', 'ecphotofix_build',
+  '--hidden-import', 'ecphotofix_engine',
+  '--hidden-import', 'ecphotofix_update',
+  '--collect-all', 'pillow_heif',
+  '--exclude-module', 'tkinter',
+  '--exclude-module', 'numpy',
+  '--distpath', $distDir,
+  '--workpath', (Join-Path $scriptDir '.build'),
+  '--specpath', (Join-Path $scriptDir '.build'),
+  (Join-Path $srcRoot 'ecphotofix_server.py')
+)
+
+# --- Real-ESRGAN ncnn-Vulkan (BSD-3): ya compilado, funciona con cualquier tarjeta con Vulkan ---
+# Versión fija y huella SHA-256 revisada: si GitHub entregara otro archivo, la compilación se detiene.
+$resrUrl  = 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip'
+$resrHash = 'ABC02804E17982A3BE33675E4D471E91EA374E65B70167ABC09E31ACB412802D'
+Write-Host 'Descargando Real-ESRGAN ncnn-Vulkan...'
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("ecpf-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+$zip = Join-Path $tmp 'resr.zip'
+Invoke-WebRequest -Uri $resrUrl -OutFile $zip
+$got = (Get-FileHash $zip -Algorithm SHA256).Hash
+if ($got -ne $resrHash) { throw "La huella de Real-ESRGAN no coincide ($got)." }
+Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'x') -Force
+$x = Join-Path $tmp 'x'
+$bin = Join-Path $appDir 'bin'
+New-Item -ItemType Directory -Force -Path (Join-Path $bin 'models') | Out-Null
+Copy-Item (Join-Path $x 'realesrgan-ncnn-vulkan.exe'), (Join-Path $x 'vcomp140.dll') $bin -Force
+# Solo los modelos que usa EC-PhotoFix (fotos, dibujos x4 y dibujos x2)
+foreach ($m in 'realesrgan-x4plus', 'realesrgan-x4plus-anime', 'realesr-animevideov3-x2') {
+  foreach ($ext in 'param', 'bin') { Copy-Item (Join-Path $x "models\$m.$ext") (Join-Path $bin 'models') -Force }
+}
+Copy-Item (Join-Path $scriptDir 'TERCEROS.txt') $appDir -Force
+Get-ChildItem $bin -Recurse | ForEach-Object { Write-Host ("  {0,-40} {1,10:N0}" -f $_.Name, $_.Length) }
+
+# Prueba informativa: que Real-ESRGAN abra en este Windows. (Las máquinas de GitHub no tienen tarjeta de video,
+# así que mejorar una imagen aquí puede fallar; eso no detiene la compilación.)
+$probe = Join-Path $tmp 'probe.png'
+$p = Start-Process -FilePath (Join-Path $bin 'realesrgan-ncnn-vulkan.exe') -ArgumentList @('-i', (Join-Path $x 'input.jpg'), '-o', $probe, '-n', 'realesr-animevideov3-x2', '-s', '2', '-m', (Join-Path $bin 'models')) -NoNewWindow -PassThru -Wait -RedirectStandardError (Join-Path $tmp 'probe.err')
+Write-Host "Real-ESRGAN en la máquina de compilación: código $($p.ExitCode), resultado: $(Test-Path $probe)"
+Get-Content (Join-Path $tmp 'probe.err') -Tail 5 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
+
+# Prueba rápida: que el programa arranque, conteste y encuentre a Real-ESRGAN (sin abrir ventana).
+$exe = Join-Path $appDir 'ecphotofix.exe'
+$env:ECPF_HOME = Join-Path $tmp 'home'
+$p = Start-Process -FilePath $exe -ArgumentList '--no-browser', '--stay', '--port', '8798' -PassThru
+try {
+  $ok = $false
+  for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+    Start-Sleep -Seconds 1
+    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine } catch {}
+  }
+  if (-not $ok) { throw 'ecphotofix.exe no arrancó o no encontró a Real-ESRGAN.' }
+  Write-Host "ecphotofix.exe contesta (versión $version) y encuentra a Real-ESRGAN"
+} finally {
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  Remove-Item Env:\ECPF_HOME -ErrorAction SilentlyContinue
+}
+
+# --- Instalador ---
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Falta Inno Setup 6.' }
+Invoke-Checked $iscc @("/DAppVersion=$version", "/DSourceDir=$appDir", "/O$outDir", (Join-Path $scriptDir 'ecphotofix.iss'))
+$setup = Get-Item (Join-Path $outDir "EC-PhotoFix-Setup-$version.exe")
+Write-Host ("Listo: {0} ({1:N1} MB)" -f $setup.FullName, ($setup.Length / 1MB)) -ForegroundColor Green

@@ -1,0 +1,728 @@
+"""EC-PhotoFix — mejora tus imágenes con un clic (gratis, 100 % en tu PC).
+
+Servidor local (solo 127.0.0.1) + la ventana (HTML) abierta en Edge en modo app.
+- «/»               la ventana.
+- «/api/…»          lo que pide la ventana (agregar imágenes, mejorar, guardar…).
+- «/img/<id>/…»     la imagen original, la mejorada y su miniatura.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import ipaddress
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+APP_VERSION = "1.0.0"
+APP_NAME = "EC-PhotoFix"
+DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
+
+try:  # lo genera windows/build.ps1
+    from ecphotofix_build import BUILD_DATE  # type: ignore[import-not-found]
+except ImportError:
+    BUILD_DATE = ""
+
+import ecphotofix_engine as engine  # noqa: E402
+
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else ROOT
+WEB_ROOT = ROOT / "web"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
+IS_WINDOWS = os.name == "nt"
+LANGS = ("es", "en", "pt", "zh")
+IDLE_EXIT_SECONDS = 45
+
+
+def app_home() -> Path:
+    override = os.environ.get("ECPF_HOME")
+    if override:
+        return Path(override)
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Local") / APP_NAME
+    return Path.home() / ".local" / "state" / "ecphotofix"
+
+
+HOME = app_home()
+WORK = HOME / "trabajo"  # copias temporales de EC-PhotoFix (nunca los archivos de la persona)
+
+
+def _setup_logging() -> None:
+    if sys.stdout is not None and not getattr(sys, "frozen", False):
+        return
+    log_dir = HOME / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / "ecphotofix.log"
+    with contextlib.suppress(OSError):
+        if log_path.exists() and log_path.stat().st_size > 2 * 1024 * 1024:
+            log_path.replace(log_dir / "ecphotofix.old.log")
+    stream = open(log_path, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+    sys.stdout = sys.stderr = stream
+
+
+_setup_logging()
+
+
+def log(message: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), message, flush=True)
+
+
+def _no_window_flags() -> int:
+    return getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if IS_WINDOWS else 0
+
+
+# ---------------------------------------------------------------------------
+# Ajustes
+# ---------------------------------------------------------------------------
+CONFIG_PATH = HOME / "config.json"
+CONFIG_LOCK = threading.Lock()
+DEFAULT_CONFIG = {"ui_language": "", "format": "png"}
+
+
+def _installer_language() -> str:
+    """El idioma que eligió la persona en el instalador (lo deja en language.txt)."""
+    with contextlib.suppress(OSError):
+        lang = (HOME / "language.txt").read_text(encoding="utf-8").strip()[:2]
+        if lang in LANGS:
+            return lang
+    return "es"
+
+
+def load_config() -> dict:
+    cfg = dict(DEFAULT_CONFIG)
+    with contextlib.suppress(OSError, ValueError):
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            cfg.update({k: data[k] for k in DEFAULT_CONFIG if k in data})
+    if cfg["ui_language"] not in LANGS:
+        cfg["ui_language"] = _installer_language()
+    if cfg["format"] not in engine.FORMATS:
+        cfg["format"] = "png"
+    return cfg
+
+
+def save_config() -> None:
+    with CONFIG_LOCK:
+        HOME.mkdir(parents=True, exist_ok=True)
+        tmp = CONFIG_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(CONFIG, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(CONFIG_PATH)
+
+
+CONFIG = load_config()
+
+
+def ui_lang() -> str:
+    return CONFIG.get("ui_language") or "es"
+
+
+# ---------------------------------------------------------------------------
+# Imágenes de esta sesión
+# ---------------------------------------------------------------------------
+IMAGES: dict[str, dict] = {}
+ORDER: list[str] = []
+LOCK = threading.RLock()
+QUEUE: list[str] = []
+QUEUE_EVENT = threading.Event()
+JOBS: dict[str, engine.Job] = {}
+EXE = engine.find_realesrgan(APP_DIR) or engine.find_realesrgan(ROOT)
+MAX_IMAGES = 60
+
+
+def pictures_folder() -> Path:
+    """Donde se guardan las imágenes que se arrastraron (no sabemos de qué carpeta venían): Imágenes\\EC-PhotoFix."""
+    base = Path.home() / "Pictures"
+    if IS_WINDOWS:
+        with contextlib.suppress(Exception):
+            import ctypes
+            from ctypes import wintypes
+
+            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 0x27, None, 0, buf) == 0 and buf.value:  # CSIDL_MYPICTURES
+                base = Path(buf.value)
+    return base / APP_NAME
+
+
+def public_image(item: dict) -> dict:
+    job = JOBS.get(item["id"])
+    keys = ("id", "name", "width", "height", "kind", "auto_kind", "scale", "auto_scale", "scales", "status", "error",
+            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version")
+    out = {k: item.get(k) for k in keys}
+    out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
+    out["stage"] = job.stage if job and item["status"] == "working" else ""
+    out["has_result"] = bool(item.get("result"))
+    out["queue_pos"] = QUEUE.index(item["id"]) + 1 if item["id"] in QUEUE else 0
+    return out
+
+
+def add_image(data: bytes | None, name: str, original: Path | None = None) -> dict:
+    """Agregar una imagen a la lista (copia de trabajo; el original nunca se toca)."""
+    with LOCK:
+        if len(ORDER) >= MAX_IMAGES:
+            raise engine.EngineError("Ya tienes muchas imágenes en la lista. Quita algunas primero.")
+    name = Path(name or "imagen").name[:120] or "imagen"
+    ext = Path(name).suffix.lower()
+    if ext not in engine.INPUT_EXTS:
+        raise engine.EngineError("Ese archivo no es una imagen compatible (JPG, PNG, WebP, BMP, TIFF, HEIC…).")
+    image_id = uuid.uuid4().hex[:12]
+    folder = WORK / image_id
+    folder.mkdir(parents=True, exist_ok=True)
+    src = folder / f"original{ext}"
+    try:
+        if original is not None:
+            if original.stat().st_size > engine.MAX_INPUT_BYTES:
+                raise engine.EngineError("La imagen pesa más de 80 MB.")
+            shutil.copyfile(original, src)
+        else:
+            src.write_bytes(data or b"")
+        im = engine.open_image(src)
+        kind = engine.detect_kind(im)
+        # para la vista de «antes», siempre algo que el navegador sepa mostrar (HEIC, TIFF… no)
+        view = folder / "vista.png"
+        im.save(view, compress_level=1)
+        engine.thumbnail(view, folder / "mini.png")
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    scale = engine.auto_scale(im.width, im.height, kind)
+    item = {"id": image_id, "name": name, "src": src, "view": view, "width": im.width, "height": im.height,
+            "kind": kind, "auto_kind": kind, "scale": scale, "auto_scale": scale,
+            "scales": engine.allowed_scales(im.width, im.height, kind), "status": "ready" if scale else "too_big",
+            "error": "" if scale else "Esta imagen ya es muy grande para agrandarla.",
+            "original": str(original) if original else "", "from_disk": original is not None,
+            "result": None, "saved_path": "", "saved_folder": "", "seconds": 0, "device": "", "version": 0}
+    with LOCK:
+        IMAGES[image_id] = item
+        ORDER.append(image_id)
+    log(f"Imagen agregada: {name} {im.width}×{im.height} ({kind}, x{scale})")
+    return item
+
+
+def set_options(image_id: str, kind: str | None, scale: int | None) -> dict:
+    with LOCK:
+        item = IMAGES.get(image_id)
+        if not item:
+            raise engine.EngineError("No encontré esa imagen.")
+        if item["status"] in ("queued", "working"):
+            raise engine.EngineError("Espera a que termine de mejorarse.")
+        if kind in engine.KINDS:
+            item["kind"] = kind
+            item["scales"] = engine.allowed_scales(item["width"], item["height"], kind)
+            if item["scale"] not in item["scales"]:
+                item["scale"] = item["scales"][0] if item["scales"] else 0
+        if scale in item["scales"]:
+            item["scale"] = scale
+        if not item["scale"]:
+            item["status"], item["error"] = "too_big", "Esta imagen ya es muy grande para agrandarla."
+        elif item["status"] in ("done", "saved", "error", "too_big"):
+            # cambió el tipo o la escala: el resultado anterior ya no corresponde
+            item["status"], item["error"], item["result"] = "ready", "", None
+            item["saved_path"] = item["saved_folder"] = ""
+        return item
+
+
+def enqueue(ids: list[str]) -> int:
+    if EXE is None:
+        raise engine.EngineError("Falta el programa que mejora las imágenes. Reinstala EC-PhotoFix.")
+    n = 0
+    with LOCK:
+        for image_id in ids:
+            item = IMAGES.get(image_id)
+            if item and item["status"] in ("ready", "error") and image_id not in QUEUE:
+                item["status"], item["error"] = "queued", ""
+                QUEUE.append(image_id)
+                n += 1
+    QUEUE_EVENT.set()
+    return n
+
+
+def cancel(image_id: str) -> None:
+    with LOCK:
+        item = IMAGES.get(image_id)
+        if not item:
+            return
+        if image_id in QUEUE:
+            QUEUE.remove(image_id)
+            item["status"] = "ready"
+        job = JOBS.get(image_id)
+        if job:
+            job.cancel()
+
+
+def remove(image_id: str) -> None:
+    """Quitar de la lista. Solo se borran las copias de trabajo de EC-PhotoFix; tus archivos no se tocan."""
+    cancel(image_id)
+    with LOCK:
+        IMAGES.pop(image_id, None)
+        if image_id in ORDER:
+            ORDER.remove(image_id)
+    threading.Thread(target=lambda: (time.sleep(1.5), shutil.rmtree(WORK / image_id, ignore_errors=True)), daemon=True).start()
+
+
+def busy() -> bool:
+    with LOCK:
+        return bool(QUEUE) or any(i["status"] == "working" for i in IMAGES.values())
+
+
+def _worker() -> None:
+    while True:
+        QUEUE_EVENT.wait()
+        with LOCK:
+            if not QUEUE:
+                QUEUE_EVENT.clear()
+                continue
+            image_id = QUEUE.pop(0)
+            item = IMAGES.get(image_id)
+            if not item:
+                continue
+            item["status"] = "working"
+            job = JOBS[image_id] = engine.Job()
+            kind, scale, src = item["kind"], item["scale"], item["src"]
+        started = time.time()
+        try:
+            assert EXE is not None
+            result = engine.enhance(EXE, src, WORK / image_id / f"v{int(started)}", kind, scale, job, log)
+            with LOCK:
+                if image_id in IMAGES:
+                    item.update(status="done", result=result, seconds=round(time.time() - started, 1), device=job.device,
+                                version=item["version"] + 1, saved_path="", saved_folder="")
+            log(f"Mejorada: {item['name']} en {time.time() - started:.1f} s ({job.device})")
+        except engine.EngineError as exc:
+            with LOCK:
+                item["status"] = "ready" if job.cancelled else "error"
+                item["error"] = "" if job.cancelled else str(exc)
+            log(f"No se pudo mejorar {item['name']}: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            with LOCK:
+                item["status"], item["error"] = "error", "Algo salió mal al mejorar esta imagen."
+            log(f"Error inesperado con {item['name']}: {exc!r}")
+        finally:
+            JOBS.pop(image_id, None)
+
+
+def save(ids: list[str], fmt: str) -> list[dict]:
+    out = []
+    for image_id in ids:
+        with LOCK:
+            item = IMAGES.get(image_id)
+            if not item or not item.get("result"):
+                continue
+            result, original, name = item["result"], item["original"], item["name"]
+        folders = [Path(original).parent] if original else []
+        folders.append(pictures_folder())
+        saved, last_exc = None, None
+        for folder in folders:  # al lado del original; si no se puede escribir ahí, en Imágenes\EC-PhotoFix
+            try:
+                saved = engine.save_result(result, folder, name, fmt, ui_lang())
+                break
+            except OSError as exc:
+                last_exc = exc
+                log(f"No pude guardar en {folder}: {exc}")
+        if saved is None:
+            raise engine.EngineError("No pude guardar la imagen.") from last_exc
+        with LOCK:
+            item.update(status="saved", saved_path=str(saved), saved_folder=str(saved.parent))
+        log(f"Guardada: {saved}")
+        out.append({"id": image_id, "path": str(saved)})
+    return out
+
+
+def open_folder(path: Path) -> None:
+    """Abrir el Explorador con el archivo ya seleccionado."""
+    if IS_WINDOWS:
+        if path.is_file():
+            subprocess.Popen(["explorer", "/select,", str(path)])  # noqa: S603,S607
+        else:
+            os.startfile(str(path if path.is_dir() else path.parent))  # type: ignore[attr-defined]
+    elif shutil.which("xdg-open"):
+        subprocess.Popen(["xdg-open", str(path.parent if path.is_file() else path)])  # noqa: S603,S607
+
+
+PICK_LOCK = threading.Lock()
+PICK_TITLE = {"es": "Elige tus imágenes", "en": "Choose your images", "pt": "Escolha suas imagens", "zh": "选择你的图片"}
+PICK_KIND = {"es": "Imágenes", "en": "Images", "pt": "Imagens", "zh": "图片"}
+
+
+def pick_files() -> list[str]:
+    """La ventana de Windows para elegir archivos (así sabemos de qué carpeta vienen y guardamos al lado)."""
+    if not IS_WINDOWS:
+        return []
+    patterns = ";".join("*" + ext for ext in engine.INPUT_EXTS)
+    q = lambda text: str(text).replace("'", "''")  # noqa: E731
+    lang = ui_lang()
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; Opacity=0; StartPosition='CenterScreen'}; $owner.Show(); $owner.Activate();"
+        "$d = New-Object System.Windows.Forms.OpenFileDialog;"
+        f"$d.Title = '{q(PICK_TITLE[lang])}';"
+        f"$d.Filter = '{q(PICK_KIND[lang])}|{patterns}|*.*|*.*';"
+        "$d.InitialDirectory = [Environment]::GetFolderPath('MyPictures');"
+        "$d.Multiselect = $true;"
+        "if ($d.ShowDialog($owner) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.FileNames }"
+    )
+    with PICK_LOCK:
+        result = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script], capture_output=True, text=True,  # noqa: S603,S607
+                                encoding="utf-8", errors="replace", creationflags=_no_window_flags(), timeout=900)
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+# ---------------------------------------------------------------------------
+# Ventana
+# ---------------------------------------------------------------------------
+def _app_browser() -> str | None:
+    if not IS_WINDOWS:
+        return shutil.which("chromium") or shutil.which("google-chrome")
+    bases = [os.environ.get(name) for name in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    for rel in (Path("Microsoft/Edge/Application/msedge.exe"), Path("Google/Chrome/Application/chrome.exe")):
+        for base in bases:
+            if base and (Path(base) / rel).is_file():
+                return str(Path(base) / rel)
+    return None
+
+
+def open_app_window(url: str, size: str = "1240,860") -> None:
+    browser = _app_browser()
+    if browser:
+        with contextlib.suppress(OSError):
+            subprocess.Popen([browser, f"--app={url}", f"--window-size={size}"], close_fds=True)  # noqa: S603
+            return
+    webbrowser.open(url)
+
+
+def _instance_alive(port: int, timeout: float = 4.0) -> bool:
+    """¿El EC-PhotoFix que ya está abierto responde? (Si se trabó, no contesta.)"""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=timeout) as r:  # noqa: S310
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _close_stale_instances() -> int:
+    """Cerrar a la fuerza las copias de EC-PhotoFix que se quedaron trabadas por detrás (todas menos esta)."""
+    if not IS_WINDOWS:
+        return 0
+    import csv
+    import io
+
+    exe = Path(sys.executable).name if getattr(sys, "frozen", False) else "ecphotofix.exe"
+    me, flags, closed = os.getpid(), _no_window_flags(), 0
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {exe}", "/FO", "CSV", "/NH"], capture_output=True,  # noqa: S603,S607
+                             text=True, timeout=10, creationflags=flags).stdout
+        for row in csv.reader(io.StringIO(out)):
+            if len(row) > 1 and row[0].lower() == exe.lower() and row[1].isdigit() and int(row[1]) != me:
+                r = subprocess.run(["taskkill", "/PID", row[1], "/T", "/F"], capture_output=True, timeout=10,  # noqa: S603,S607
+                                   creationflags=flags)
+                closed += r.returncode == 0
+        # y el Real-ESRGAN que esa copia haya dejado corriendo
+        subprocess.run(["taskkill", "/IM", "realesrgan-ncnn-vulkan.exe", "/F"], capture_output=True, timeout=10,  # noqa: S603,S607
+                       creationflags=flags)
+    except Exception as exc:  # noqa: BLE001
+        log(f"No pude cerrar las copias trabadas: {exc}")
+    return closed
+
+
+# ---------------------------------------------------------------------------
+# Servidor
+# ---------------------------------------------------------------------------
+LAST_PING = time.time()
+IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb)")
+
+
+class Handler(BaseHTTPRequestHandler):
+    port = DEFAULT_PORT
+    server_version = APP_NAME
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt: str, *args) -> None:  # noqa: ANN002
+        text = fmt % args
+        if any(x in text for x in ("/api/ping", "/api/state", "/img/")):
+            return
+        log("HTTP " + text)
+
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _local_request(self) -> bool:
+        try:
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return False
+        except ValueError:
+            return False
+        host = (urlsplit("//" + (self.headers.get("Host") or "")).hostname or "").lower()
+        return host in LOCAL_HOSTS
+
+    def _same_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        parts = urlsplit(origin)
+        return (parts.hostname or "").lower() in LOCAL_HOSTS and parts.port == self.port
+
+    def send_json(self, data: object, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, path: Path, data: bytes | None = None) -> None:
+        data = path.read_bytes() if data is None else data
+        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+            ctype += "; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        if path.suffix == ".html":
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                             "script-src 'self' 'unsafe-inline'; connect-src 'self'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 1024 * 1024:
+            raise ValueError("demasiado grande")
+        data = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON inválido")
+        return data
+
+    def state(self) -> dict:
+        with LOCK:
+            images = [public_image(IMAGES[i]) for i in ORDER if i in IMAGES]
+        return {"version": APP_VERSION, "images": images, "cfg": CONFIG, "engine": EXE is not None, "busy": busy(),
+                "pictures": str(pictures_folder()), "update": UPDATER.public()}
+
+    # ---------- GET ----------
+    def do_GET(self) -> None:  # noqa: N802
+        global LAST_PING
+        if not self._local_request():
+            self.send_error(403)
+            return
+        path = urlsplit(self.path).path
+        if path in ("/", "/index.html"):
+            html = (WEB_ROOT / "index.html").read_text(encoding="utf-8")
+            html = html.replace('<html lang="es">', f'<html lang="{ui_lang()}">', 1)
+            self.send_file(WEB_ROOT / "index.html", html.encode("utf-8"))
+        elif path.startswith("/img/") and path.endswith((".png", ".ico", ".svg")) and "/" not in path[5:]:
+            target = WEB_ROOT / "img" / path[5:]
+            if target.is_file():
+                self.send_file(target)
+            else:
+                self.send_error(404)
+        elif m := IMG_RE.fullmatch(path):
+            with LOCK:
+                item = IMAGES.get(m.group(1))
+                target = None
+                if item:
+                    target = {"original": item["view"], "thumb": item["view"].parent / "mini.png",
+                              "result": item.get("result")}[m.group(2)]
+            if target and Path(target).is_file():
+                self.send_file(Path(target))
+            else:
+                self.send_error(404)
+        elif path == "/api/ping":
+            LAST_PING = time.time()
+            self.send_json({"ok": True})
+        elif path == "/api/info":
+            self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None})
+        elif path == "/api/state":
+            LAST_PING = time.time()
+            self.send_json(self.state())
+        elif path == "/api/update":
+            self.send_json(UPDATER.public())
+        else:
+            self.send_error(404)
+
+    # ---------- POST ----------
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._local_request() or not self._same_origin():
+            self.send_error(403)
+            return
+        path = urlsplit(self.path).path
+        try:
+            if path == "/api/upload":
+                # La imagen que se arrastró a la ventana, tal cual (sin JSON). El encabezado propio X-EC impide
+                # que otra página web mande archivos aquí (el navegador tendría que preguntar antes, y no contestamos).
+                if self.headers.get("X-EC") != "1":
+                    self.send_error(403)
+                    return
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > engine.MAX_INPUT_BYTES:
+                    self.rfile.read(length)
+                    raise engine.EngineError("La imagen pesa más de 80 MB.")
+                data = self.rfile.read(length)
+                item = add_image(data, unquote(self.headers.get("X-File-Name") or "imagen.png"))
+                self.send_json({"ok": True, "id": item["id"]})
+                return
+            if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
+                self.send_error(415)
+                return
+            body = self.read_json()
+            if path == "/api/pick":
+                added, errors = [], []
+                for p in pick_files():
+                    try:
+                        added.append(add_image(None, Path(p).name, Path(p))["id"])
+                    except engine.EngineError as exc:
+                        errors.append({"name": Path(p).name, "error": str(exc)})
+                self.send_json({"ok": True, "ids": added, "errors": errors})
+            elif path == "/api/set":
+                set_options(str(body.get("id")), body.get("kind"), body.get("scale"))
+                self.send_json({"ok": True})
+            elif path == "/api/enhance":
+                ids = [str(x) for x in body.get("ids") or []]
+                self.send_json({"ok": True, "queued": enqueue(ids)})
+            elif path == "/api/cancel":
+                cancel(str(body.get("id")))
+                self.send_json({"ok": True})
+            elif path == "/api/remove":
+                for image_id in [str(x) for x in body.get("ids") or []]:
+                    remove(image_id)
+                self.send_json({"ok": True})
+            elif path == "/api/save":
+                fmt = body.get("format") if body.get("format") in engine.FORMATS else CONFIG["format"]
+                self.send_json({"ok": True, "saved": save([str(x) for x in body.get("ids") or []], fmt)})
+            elif path == "/api/open":
+                with LOCK:
+                    item = IMAGES.get(str(body.get("id")))
+                    target = Path(item["saved_path"]) if item and item.get("saved_path") else pictures_folder()
+                open_folder(target)
+                self.send_json({"ok": True})
+            elif path == "/api/settings":
+                if body.get("ui_language") in LANGS:
+                    CONFIG["ui_language"] = body["ui_language"]
+                if body.get("format") in engine.FORMATS:
+                    CONFIG["format"] = body["format"]
+                save_config()
+                self.send_json({"ok": True, "cfg": CONFIG})
+            elif path == "/api/update/check":
+                UPDATER.check(force=True)
+                self.send_json({"ok": True})
+            elif path == "/api/update/install":
+                UPDATER.install()
+                self.send_json({"ok": True})
+            else:
+                self.send_json({"ok": False, "error": "No encontrado."}, 404)
+        except (engine.EngineError, RuntimeError) as exc:
+            self.send_json({"ok": False, "error": str(exc)}, 400)
+        except (ValueError, TypeError):
+            self.send_json({"ok": False, "error": "Solicitud inválida."}, 400)
+        except Exception as exc:  # noqa: BLE001
+            log(f"Error en {path}: {exc!r}")
+            self.send_json({"ok": False, "error": "Algo salió mal."}, 500)
+
+
+from ecphotofix_update import Updater  # noqa: E402
+
+UPDATER = Updater(app=APP_NAME, repo=APP_NAME, tag_prefix="v", current=APP_VERSION, folder=HOME / "updates", log=log,
+                  busy=lambda: "Espera a que terminen de mejorarse tus imágenes." if busy() else "",
+                  extra_args=lambda: [f"/LANG={ui_lang()}"])
+
+
+def _idle_watch(server: ThreadingHTTPServer) -> None:
+    """Cerrarse cuando ya no hay ventana abierta (y no se está mejorando nada)."""
+    while True:
+        time.sleep(10)
+        if busy():
+            continue
+        if time.time() - LAST_PING > IDLE_EXIT_SECONDS:
+            log("Sin ventana abierta: EC-PhotoFix se cierra.")
+            threading.Thread(target=server.shutdown, daemon=True).start()
+            return
+
+
+def _clean_work() -> None:
+    """Las copias de trabajo de la vez pasada (solo de EC-PhotoFix, nunca imágenes tuyas)."""
+    if WORK.is_dir():
+        for child in WORK.iterdir():
+            if re.fullmatch(r"[0-9a-f]{12}", child.name):
+                shutil.rmtree(child, ignore_errors=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+
+
+def main() -> int:
+    global LAST_PING
+    parser = argparse.ArgumentParser(description=f"{APP_NAME} {APP_VERSION}")
+    parser.add_argument("--port", type=int, help=f"puerto (por defecto {DEFAULT_PORT})")
+    parser.add_argument("--no-browser", action="store_true", help="no abrir la ventana")
+    parser.add_argument("--stay", action="store_true", help="no cerrarse al cerrar la ventana")
+    parser.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {APP_VERSION} {BUILD_DATE}".strip())
+    args = parser.parse_args()
+
+    port = args.port or DEFAULT_PORT
+    url = f"http://127.0.0.1:{port}/"
+    handler = type("PhotoFixHandler", (Handler,), {"port": port})
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError:
+        # Ya hay un EC-PhotoFix abierto. Si responde, solo mostrar su ventana.
+        # Si NO responde (se quedó trabado), cerrarlo y arrancar limpio.
+        server = None
+        if not _instance_alive(port):
+            n = _close_stale_instances()
+            log(f"Había un EC-PhotoFix trabado: cerré {n}. Arranco de nuevo.")
+            for _ in range(20):
+                time.sleep(0.5)
+                try:
+                    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+                    break
+                except OSError:
+                    continue
+        if server is None:
+            if not args.no_browser:
+                open_app_window(url)
+            return 0
+    server.daemon_threads = True
+    _clean_work()
+    log(f"{APP_NAME} {APP_VERSION} ({BUILD_DATE or 'desarrollo'}) en {url} · Real-ESRGAN: {EXE or 'NO ENCONTRADO'}")
+    threading.Thread(target=_worker, daemon=True).start()
+    LAST_PING = time.time()
+    if not args.stay:
+        threading.Thread(target=_idle_watch, args=(server,), daemon=True).start()
+    if not args.no_browser and args.after_update:
+        # Tras actualizar: si la ventana vieja sigue abierta, se recarga sola con esta versión;
+        # solo abrir una nueva si en unos segundos ninguna se reporta.
+        started = time.time()
+        threading.Timer(6, lambda: None if LAST_PING > started else open_app_window(url)).start()
+    elif not args.no_browser:
+        threading.Timer(0.6, open_app_window, args=(url,)).start()
+    threading.Timer(8, UPDATER.check).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for job in list(JOBS.values()):
+            job.cancel()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,54 @@
+# EC-PhotoFix
+
+**Mejora tus imágenes con un clic.** Gratis, para Windows y 100 % en tu PC: sin internet, sin cuentas, sin pagar.
+
+Arrastra una foto (o varias) y EC-PhotoFix hace solo lo que en Photoshop serían muchos pasos:
+
+- 🔍 **Más resolución (x2 o x4)** reconstruyendo el detalle, no solo estirando.
+- 🧹 **Sin «cuadritos» ni bordes pixelados** (como los de las fotos reenviadas por WhatsApp).
+- 📷🎨 Reconoce si es **foto** o **logo/dibujo** y usa el modo adecuado.
+- ↔️ **Antes y después** con una barrita para comparar.
+- 💾 **Tu original nunca se toca**: la mejorada se guarda aparte (`foto-mejorada.png`).
+
+Funciona con cualquier tarjeta de video (NVIDIA, AMD, Intel, también las integradas). En una PC sin tarjeta potente tarda más, pero funciona.
+
+Parte de la familia EC: EC-Tok, EC-Tube, EC-Cam y EC-Voice.
+
+## Descargar
+
+Baja el instalador `EC-PhotoFix-Setup-<versión>.exe` de la última versión y ábrelo. No pide permisos de administrador.
+
+## Cómo está hecho
+
+| Parte | Qué usa |
+|---|---|
+| Mejorar | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) versión ncnn-Vulkan (ya compilada; sin Python ni CUDA). Modelos `realesrgan-x4plus` (fotos), `realesrgan-x4plus-anime` y `realesr-animevideov3-x2` (dibujos). Procesa por pedazos; si la tarjeta falla, reintenta con pedazos chicos y luego con el procesador. |
+| Programa | Servidor local en Python (`127.0.0.1:8797`) + ventana HTML en Edge en modo app. |
+| Imágenes | Pillow (+ pillow-heif para fotos de iPhone). |
+| Instalador | PyInstaller (carpeta) + Inno Setup. |
+| Publicación | GitHub Actions: pruebas → instalador → Release automático cuando cambia `APP_VERSION`. |
+
+```
+src/ecphotofix_server.py   servidor, lista de imágenes, fila, guardar
+src/ecphotofix_engine.py   Real-ESRGAN, reconocer foto/dibujo, escalas, guardar sin sobrescribir
+src/ecphotofix_update.py   actualizador (Releases de GitHub, huella SHA-256)
+src/web/index.html         la ventana
+tools/                     traducciones (i18n_ui.py, i18n_zh.py, build_i18n.py) e ícono
+windows/                   build.ps1, ecphotofix.iss, TERCEROS.txt
+tests/                     pytest + Playwright (con un Real-ESRGAN de mentira)
+```
+
+### Probar en tu máquina
+
+```
+pip install pillow pillow-heif pytest playwright
+python -m playwright install chromium
+python tools/build_i18n.py --check
+python -m pytest -q tests
+```
+
+Para correrlo con el Real-ESRGAN real: pon `realesrgan-ncnn-vulkan(.exe)` y su carpeta `models` en `src/bin/` y abre `python src/ecphotofix_server.py`.
+
+## Licencias
+
+El código de EC-PhotoFix es de Cesar Mugica. Real-ESRGAN (BSD-3), ncnn (BSD-3) y los demás componentes conservan sus licencias: ver `windows/TERCEROS.txt`, que va incluido en el programa instalado.

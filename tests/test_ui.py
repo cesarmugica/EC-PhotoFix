@@ -1,0 +1,151 @@
+"""Pruebas de la ventana con Playwright (Chromium, como Edge): arrastrar, mejorar sola, comparar, guardar, quitar, idioma."""
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from test_engine import make_logo, make_photo
+
+pw = pytest.importorskip("playwright.sync_api")
+SRC = Path(__file__).resolve().parent.parent / "src"
+PORT = 8898
+URL = f"http://127.0.0.1:{PORT}/"
+SHOTS = Path(os.environ.get("ECPF_SHOTS", "/tmp/ecpf-shots"))
+
+DROP_JS = """async ([files]) => {
+  const dt = new DataTransfer();
+  for (const [name, b64, type] of files) {
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    dt.items.add(new File([bin], name, {type}));
+  }
+  for (const ev of ['dragenter', 'dragover', 'drop'])
+    window.dispatchEvent(new DragEvent(ev, {dataTransfer: dt, bubbles: true, cancelable: true}));
+}"""
+
+
+def b64(path: Path) -> str:
+    import base64
+
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    env = dict(os.environ)
+    env["ECPF_HOME"] = str(tmp_path_factory.mktemp("home"))
+    env["HOME"] = str(tmp_path_factory.mktemp("userhome"))
+    env["FAKE_SLOW"] = "1.5"  # que se alcance a ver el avance
+    p = subprocess.Popen([sys.executable, str(SRC / "ecphotofix_server.py"), "--no-browser", "--stay", "--port", str(PORT)], env=env)
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(URL + "api/ping", timeout=1)
+            break
+        except OSError:
+            time.sleep(0.1)
+    yield env
+    p.terminate()
+    p.wait(5)
+
+
+@pytest.fixture
+def page(app):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch()
+        pg = browser.new_page(viewport={"width": 1240, "height": 820}, bypass_csp=True)  # solo para wait_for_function
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("dialog", lambda d: errors.append("diálogo del navegador: " + d.message))  # nunca alert/confirm
+        pg.goto(URL)
+        yield pg
+        assert not errors, errors
+        browser.close()
+
+
+def test_flujo_en_la_ventana(app, page, tmp_path):
+    page.screenshot(path=str(SHOTS / "1-vacia.png"))
+    assert page.is_visible("text=Arrastra aquí tus imágenes")
+    photo = make_photo(tmp_path / "playa.jpg", (320, 240))
+    logo = make_logo(tmp_path / "logo.png", alpha=True)
+    page.evaluate(DROP_JS, [[["playa.jpg", b64(photo), "image/jpeg"], ["logo.png", b64(logo), "image/png"]]])
+    page.wait_for_selector(".item >> nth=1")
+    # se mejora sola: primero se ve el avance…
+    page.wait_for_selector("#veil:not([hidden])")
+    page.wait_for_timeout(500)
+    page.screenshot(path=str(SHOTS / "2-mejorando.png"))
+    # …y luego el antes y después
+    page.wait_for_selector("#tagAfter:not([hidden])", timeout=15000)
+    assert page.inner_text(".item.sel .st") == "✓ Mejorada"
+    assert page.locator("#kindSeg button.on").inner_text() == "📷 Foto"
+    page.wait_for_function("document.querySelectorAll('.item .st.ok').length === 2", timeout=15000)
+    page.screenshot(path=str(SHOTS / "3-antes-despues.png"))
+
+    # Los botones de abajo no cambian de tamaño ni de lugar al operar
+    boxes = lambda: [page.locator(s).bounding_box() for s in ("#moreBtn", "#openBtn", "#saveBtn", "#kindSeg")]  # noqa: E731
+    before = boxes()
+    page.mouse.move(600, 300)
+    page.mouse.down()
+    page.mouse.move(900, 300, steps=5)
+    page.mouse.up()
+    page.mouse.wheel(0, -300)
+    page.click("#saveBtn")
+    page.wait_for_selector("#askBox:not([hidden])")  # primera vez: avisa dónde quedó (diálogo propio)
+    assert "EC-PhotoFix" in page.inner_text("#askBody")
+    page.screenshot(path=str(SHOTS / "4-guardada.png"))
+    page.click("#askYes")
+    page.wait_for_selector(".item.sel .st:has-text('✓ Guardada')")
+    after = boxes()
+    assert after == before
+    saved = Path(app["HOME"]) / "Pictures" / "EC-PhotoFix" / "playa-mejorada.png"
+    assert saved.is_file()
+
+    # Logo: reconocido como dibujo
+    page.click(".item >> nth=1")
+    assert page.locator("#kindSeg button.on").inner_text() == "🎨 Logo o dibujo"
+    # Más control
+    page.click("#moreBtn")
+    assert page.is_visible("#more")
+    assert "1024×1024" in page.inner_text("#scaleHelp")
+    page.click("#scaleSeg [data-scale='2']")
+    page.wait_for_function("document.querySelector('#scaleHelp').textContent.includes('512×512')")
+    page.screenshot(path=str(SHOTS / "5-mas-control.png"))
+    page.click("header")  # cerrar el panel
+    page.wait_for_selector(".item.sel .st.ok", timeout=15000)  # se volvió a mejorar sola a x2
+
+    # Quitar: diálogo propio que dice qué se borra y qué no
+    page.click(".item.sel .x")
+    page.wait_for_selector("#askBox:not([hidden])")
+    body = page.inner_text("#askBody")
+    assert "NO se borra" in body and "no la has guardado" in body
+    page.screenshot(path=str(SHOTS / "6-quitar.png"))
+    page.click("#askNo")
+    assert page.locator(".item").count() == 2
+    page.click(".item.sel .x")
+    page.click("#askYes")
+    page.wait_for_function("document.querySelectorAll('.item').length === 1")
+    assert saved.is_file()
+
+
+def _lang(page, code):
+    page.click("#langBtn")
+    with page.expect_navigation():
+        page.click(f"#langMenu [data-lang='{code}']")
+    page.wait_for_load_state("load")
+
+
+def test_idioma(page):
+    _lang(page, "en")
+    assert page.inner_text("#pickMore") == "➕ Add images"
+    assert page.inner_text("#tagBefore") == "Before"
+    page.screenshot(path=str(SHOTS / "7-ingles.png"))
+    _lang(page, "zh")
+    assert page.inner_text("#saveBtn") == "💾 保存"
+    page.screenshot(path=str(SHOTS / "8-chino.png"))
+    _lang(page, "pt")
+    assert page.inner_text("#saveBtn") == "💾 Salvar"
+    _lang(page, "es")
+    assert page.inner_text("#saveBtn") == "💾 Guardar"

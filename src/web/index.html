@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EC-PhotoFix</title>
+<link rel="icon" href="/img/ecphotofix.png">
+<style>
+  :root {
+    --bg: #0f1117; --panel: #171a23; --panel2: #1f2330; --line: #2b3040; --text: #e9ecf3; --muted: #98a0b3;
+    --accent: #7c5cff; --accent2: #22d3ee; --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+    --btn-h: 40px; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; display: grid;
+         grid-template-rows: 56px minmax(0, 1fr) 30px; grid-template-columns: minmax(0, 1fr); overflow: hidden; min-width: 1000px; user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  [hidden] { display: none !important; }
+
+  /* ---------- arriba ---------- */
+  header { display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand img { width: 30px; height: 30px; }
+  .brand small { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  #updBox { display: flex; align-items: center; gap: 8px; width: 520px; justify-content: flex-end; }
+  #updText { color: var(--warn); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .langwrap { position: relative; }
+  #langBtn { display: flex; align-items: center; gap: 8px; height: var(--btn-h); width: 190px; padding: 0 12px; background: var(--panel2);
+             border: 1px solid var(--line); border-radius: var(--radius); }
+  #langMenu { position: absolute; right: 0; top: 46px; width: 190px; margin: 0; padding: 6px; list-style: none; background: var(--panel2);
+              border: 1px solid var(--line); border-radius: var(--radius); z-index: 30; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  #langMenu li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  #langMenu li:hover, #langMenu li[aria-selected="true"] { background: #2a3042; }
+  .flag { width: 24px; height: 16px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.15); display: block; }
+
+  /* ---------- botones (todos del mismo alto) ---------- */
+  .btn { height: var(--btn-h); padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel2);
+         display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: #2a3042; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: #6a48ff; }
+  .btn.small { --btn-h: 32px; padding: 0 10px; font-size: 13px; }
+  .w-tool { width: 160px; }
+  .w-side { width: 100%; }
+
+  /* ---------- lo de en medio ---------- */
+  main { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; min-width: 0; }
+  aside { display: grid; grid-template-rows: 1fr auto; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+  #list { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .item { display: grid; grid-template-columns: 64px 1fr 28px; gap: 10px; align-items: center; padding: 8px; height: 80px;
+          border-radius: var(--radius); border: 1px solid transparent; background: var(--panel2); cursor: pointer; }
+  .item.sel { border-color: var(--accent); background: #24203a; }
+  .item img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: #0b0d12; }
+  .item .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .st { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 17px; }
+  .item .bar { height: 4px; border-radius: 2px; background: #2b3040; margin-top: 5px; overflow: hidden; }
+  .item .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .item .x { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 15px; }
+  .item .x:hover { background: #3a2230; color: var(--bad); }
+  .st.ok { color: var(--ok); } .st.err { color: var(--bad); } .st.work { color: var(--accent2); }
+  .sidebtns { padding: 10px; display: grid; gap: 8px; border-top: 1px solid var(--line); }
+
+  #stage { display: grid; grid-template-rows: minmax(0, 1fr) 64px; min-height: 0; min-width: 0; }
+  #viewer { position: relative; min-height: 0; overflow: hidden;
+            background: repeating-conic-gradient(#151821 0 25%, #11131a 0 50%) 0 0 / 24px 24px; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .tag { position: absolute; top: 12px; padding: 4px 10px; border-radius: 20px; background: rgba(10,12,18,.75); font-weight: 600; font-size: 13px; pointer-events: none; }
+  #tagBefore { left: 12px; } #tagAfter { right: 12px; color: var(--accent2); }
+  #zoomInfo { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 20px; background: rgba(10,12,18,.75);
+              font-size: 12px; color: var(--muted); pointer-events: none; }
+  #veil { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; padding: 18px 20px; border-radius: 14px;
+          background: rgba(15,17,23,.9); border: 1px solid var(--line); text-align: center; }
+  #veil .big { font-size: 16px; font-weight: 600; margin-bottom: 10px; height: 22px; }
+  #veil .bar { height: 8px; border-radius: 4px; background: #2b3040; overflow: hidden; }
+  #veil .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; }
+  #veil .sub { margin-top: 10px; color: var(--muted); font-size: 13px; height: 18px; }
+  #veil .btn { margin-top: 12px; width: 150px; }
+
+  #tools { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
+  .seg { display: inline-flex; height: var(--btn-h); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel2); }
+  .seg button { width: 140px; border: 0; background: transparent; }
+  .seg.n2 button { width: 64px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  #msg { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 40px); height: 32px; line-height: 32px;
+         padding: 0 14px; border-radius: 16px; background: rgba(10,12,18,.82); color: var(--muted); white-space: nowrap; overflow: hidden;
+         text-overflow: ellipsis; pointer-events: none; }
+  #msg:empty { display: none; }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--bad); }
+  .morewrap { position: relative; }
+  #more { position: absolute; bottom: 52px; right: 0; width: 320px; padding: 14px; background: var(--panel2); border: 1px solid var(--line);
+          border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); z-index: 20; display: grid; gap: 12px; }
+  #more label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  #more .help { color: var(--muted); font-size: 12px; margin: 0; }
+
+  /* ---------- vacío: arrastra aquí ---------- */
+  #empty { grid-column: 1 / -1; display: grid; place-items: center; padding: 30px; }
+  .drop { width: min(720px, 100%); padding: 48px 30px; border: 2px dashed #3b4258; border-radius: 20px; text-align: center; background: var(--panel); }
+  .drop .ic { font-size: 54px; }
+  .drop h1 { margin: 10px 0 6px; font-size: 24px; }
+  .drop p { margin: 0 0 22px; color: var(--muted); }
+  .drop .btn { width: 220px; }
+  .drop .note { margin-top: 22px; font-size: 13px; }
+  #dropOverlay { position: fixed; inset: 0; background: rgba(124,92,255,.18); border: 3px dashed var(--accent); z-index: 40; display: grid;
+                 place-items: center; font-size: 26px; font-weight: 700; pointer-events: none; }
+
+  footer { display: flex; align-items: center; gap: 12px; padding: 0 16px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }
+  footer button { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 0; }
+
+  /* ---------- diálogos propios (nunca alert/confirm) ---------- */
+  #askBox { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 50; }
+  #askCard { width: min(520px, 92vw); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  #askTitle { display: flex; gap: 10px; font-size: 17px; font-weight: 600; margin-bottom: 8px; white-space: pre-wrap; }
+  #askBody { max-height: 50vh; overflow-y: auto; user-select: text; }
+  #askBody p { margin: 8px 0; color: #c9cfdc; white-space: pre-wrap; }
+  #askBody p.safe { color: var(--ok); }
+  #askBody h4 { margin: 14px 0 4px; color: var(--accent2); }
+  .askbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .askbtns .btn { width: 150px; }
+  .btn.danger { background: #b4233a; border-color: #b4233a; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/img/ecphotofix.png" alt=""><span>EC-PhotoFix</span><small>Mejora tus imágenes con un clic</small></div>
+  <div class="grow"></div>
+  <div id="updBox">
+    <span id="updText"></span>
+    <button class="btn small" id="updInfo" hidden>ℹ Más información</button>
+    <button class="btn small primary" id="updGo" hidden>Actualizar</button>
+  </div>
+  <div class="langwrap">
+    <button id="langBtn" type="button" aria-haspopup="listbox"></button>
+    <ul id="langMenu" role="listbox" hidden></ul>
+  </div>
+</header>
+
+<main>
+  <section id="empty">
+    <div class="drop">
+      <div class="ic">🖼️✨</div>
+      <h1>Arrastra aquí tus imágenes</h1>
+      <p>Una o varias. EC-PhotoFix las mejora solo: más resolución, sin cuadritos ni bordes pixelados.</p>
+      <button class="btn primary" id="pickBig">📂 Elegir imágenes</button>
+      <p class="note">Tus originales no se tocan: la mejorada se guarda aparte. Todo pasa en tu PC, sin internet.</p>
+    </div>
+  </section>
+
+  <aside id="side" hidden>
+    <div id="list"></div>
+    <div class="sidebtns">
+      <button class="btn w-side" id="pickMore">➕ Agregar imágenes</button>
+      <button class="btn w-side" id="saveAll">💾 Guardar todas</button>
+    </div>
+  </aside>
+
+  <section id="stage" hidden>
+    <div id="viewer">
+      <canvas id="cv"></canvas>
+      <span class="tag" id="tagBefore">Antes</span>
+      <span class="tag" id="tagAfter">Después</span>
+      <span id="msg"></span>
+      <span id="zoomInfo">Rueda del ratón: acercar · arrastra para moverte</span>
+      <div id="veil" hidden>
+        <div class="big" id="veilTitle"></div>
+        <div class="bar"><i id="veilBar"></i></div>
+        <div class="sub" id="veilSub"></div>
+        <button class="btn" id="veilBtn"></button>
+      </div>
+    </div>
+    <div id="tools">
+      <div class="seg" id="kindSeg" title="¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.">
+        <button data-kind="photo">📷 Foto</button>
+        <button data-kind="art">🎨 Logo o dibujo</button>
+      </div>
+      <span class="grow"></span>
+      <div class="morewrap">
+        <button class="btn w-tool" id="moreBtn">⚙ Más control</button>
+        <div id="more" hidden>
+          <div>
+            <label>Agrandar</label>
+            <div class="seg n2" id="scaleSeg"><button data-scale="2">x2</button><button data-scale="4">x4</button></div>
+            <p class="help" id="scaleHelp"></p>
+          </div>
+          <div>
+            <label>Formato al guardar</label>
+            <div class="seg n2" id="fmtSeg"><button data-fmt="png">PNG</button><button data-fmt="jpg">JPG</button><button data-fmt="webp">WebP</button></div>
+            <p class="help">PNG: la mejor calidad. JPG: pesa menos (sin transparencia). WebP: ligera y con transparencia.</p>
+          </div>
+        </div>
+      </div>
+      <button class="btn w-tool" id="openBtn">📂 Abrir carpeta</button>
+      <button class="btn primary w-tool" id="saveBtn">💾 Guardar</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="ver"></span><span>·</span><span>Gratis · 100 % en tu PC</span>
+  <span class="grow"></span>
+  <button id="checkUpd">🔍 Buscar actualización</button>
+</footer>
+
+<div id="dropOverlay" hidden>⬇ Suelta tus imágenes aquí</div>
+
+<div id="askBox" hidden>
+  <div id="askCard" role="dialog" aria-modal="true">
+    <div id="askTitle"></div>
+    <div id="askBody"></div>
+    <div class="askbtns"><button class="btn" id="askNo">Cancelar</button><button class="btn primary" id="askYes">Sí</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const LANG = ['en', 'pt', 'zh'].includes(document.documentElement.lang) ? document.documentElement.lang : 'es';
+  /* I18N-START */ const I18N = {"en":{"Mejora tus imágenes con un clic":"Enhance your images in one click","ℹ Más información":"ℹ More info","Actualizar":"Update","Gratis · 100 % en tu PC":"Free · 100% on your PC","🔍 Buscar actualización":"🔍 Check for updates","⏳ Buscando…":"⏳ Checking…","Arrastra aquí tus imágenes":"Drag your images here","Una o varias. EC-PhotoFix las mejora solo: más resolución, sin cuadritos ni bordes pixelados.":"One or many. EC-PhotoFix enhances them by itself: more resolution, no blocky compression or pixelated edges.","📂 Elegir imágenes":"📂 Choose images","Tus originales no se tocan: la mejorada se guarda aparte. Todo pasa en tu PC, sin internet.":"Your originals are never touched: the enhanced one is saved separately. Everything happens on your PC, without internet.","⬇ Suelta tus imágenes aquí":"⬇ Drop your images here","➕ Agregar imágenes":"➕ Add images","💾 Guardar todas":"💾 Save all","Quitar de la lista":"Remove from the list","Lista para mejorar":"Ready to enhance","En fila ({0})":"In line ({0})","Demasiado grande":"Too big","Mejorando… {0}%":"Enhancing… {0}%","✓ Mejorada":"✓ Enhanced","✓ Guardada":"✓ Saved","No se pudo mejorar":"Couldn't enhance it","Antes":"Before","Después":"After","Rueda del ratón: acercar · arrastra para moverte":"Mouse wheel: zoom in · drag to move around","✨ Mejorando tu imagen…":"✨ Enhancing your image…","Ya casi…":"Almost there…","{0}% · en una PC sin tarjeta potente tarda más":"{0}% · it takes longer on a PC without a powerful graphics card","✖ Cancelar":"✖ Cancel","Se mejora en cuanto termine la anterior.":"It will be enhanced as soon as the previous one finishes.","↻ Intentar de nuevo":"↻ Try again","✨ Mejorar":"✨ Enhance","¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.":"What is it? EC-PhotoFix guesses by itself; if it got it wrong, change it here.","📷 Foto":"📷 Photo","🎨 Logo o dibujo":"🎨 Logo or drawing","⚙ Más control":"⚙ More control","Agrandar":"Enlarge","Formato al guardar":"Save format","PNG: la mejor calidad. JPG: pesa menos (sin transparencia). WebP: ligera y con transparencia.":"PNG: best quality. JPG: smaller file (no transparency). WebP: light and with transparency.","Tu imagen: {0}×{1} px → quedará de {2}×{3} px.":"Your image: {0}×{1} px → it will be {2}×{3} px.","📂 Abrir carpeta":"📂 Open folder","💾 Guardar":"💾 Save","EC-PhotoFix la reconoció solo. Si se equivocó, cambia el tipo.":"EC-PhotoFix recognized it by itself. If it got it wrong, change the type.","✓ Lista en {0} s. Mueve la barrita para comparar.":"✓ Done in {0} s. Move the slider to compare.","(con el procesador)":"(using the processor)","✓ Guardada: {0}":"✓ Saved: {0}","✓ Se guardaron {0} imágenes.":"✓ {0} images saved.","Sí":"Yes","Cancelar":"Cancel","Entendido":"Got it","¿Quitar «{0}» de la lista?":"Remove “{0}” from the list?","Solo se quita de esta lista de EC-PhotoFix. Tu imagen original NO se borra, ni las mejoradas que ya guardaste.":"It is only removed from this EC-PhotoFix list. Your original image is NOT deleted, nor are the enhanced ones you already saved.","Ojo: esta imagen ya está mejorada pero no la has guardado; si la quitas, se pierde esa mejora.":"Heads up: this image is already enhanced but you haven't saved it; if you remove it, that enhancement is lost.","Eso no es una imagen.":"That's not an image.","Arrastra fotos o dibujos: JPG, PNG, WebP, BMP, TIFF o HEIC.":"Drag photos or drawings: JPG, PNG, WebP, BMP, TIFF or HEIC.","⏳ Agregando {0} de {1}…":"⏳ Adding {0} of {1}…","Algunas imágenes no se pudieron agregar":"Some images couldn't be added","Listo, guardada":"Done, saved","Las imágenes que arrastras se guardan en: {0}":"Images you drag in are saved in: {0}","Las que eliges con «📂 Elegir imágenes» se guardan junto a su original. Tu original NO se toca.":"The ones you pick with “📂 Choose images” are saved next to their original. Your original is NOT touched.","Falta una parte de EC-PhotoFix":"A part of EC-PhotoFix is missing","🆕 Hay una versión nueva: EC-PhotoFix {0}":"🆕 A new version is available: EC-PhotoFix {0}","Bajando EC-PhotoFix {0}… {1}%":"Downloading EC-PhotoFix {0}… {1}%","Instalando… EC-PhotoFix se va a cerrar y abrir solo.":"Installing… EC-PhotoFix will close and reopen by itself.","Qué trae EC-PhotoFix {0}":"What's new in EC-PhotoFix {0}","¿Actualizar a EC-PhotoFix {0}?":"Update to EC-PhotoFix {0}?","EC-PhotoFix se cierra, se instala la versión nueva y se vuelve a abrir solo. Tus imágenes originales y las que ya guardaste NO se tocan; las mejoradas que no hayas guardado se pierden.":"EC-PhotoFix closes, installs the new version and reopens by itself. Your original images and the ones you already saved are NOT touched; enhanced images you haven't saved are lost.","✓ Estás al día.":"✓ You're up to date.","Tienes EC-PhotoFix {0}, la más nueva.":"You have EC-PhotoFix {0}, the newest one.","Algo salió mal.":"Something went wrong.","Algo salió mal al mejorar esta imagen.":"Something went wrong while enhancing this image.","Solicitud inválida.":"Invalid request.","No encontrado.":"Not found.","Cancelado.":"Cancelled.","Ese archivo no es una imagen compatible (JPG, PNG, WebP, BMP, TIFF, HEIC…).":"That file isn't a supported image (JPG, PNG, WebP, BMP, TIFF, HEIC…).","Espera a que termine de mejorarse.":"Wait until it finishes enhancing.","Espera a que terminen de mejorarse tus imágenes.":"Wait until your images finish enhancing.","Esta imagen ya es muy grande para agrandarla tanto. Prueba con x2.":"This image is already too big to enlarge that much. Try x2.","Esta imagen ya es muy grande para agrandarla.":"This image is already too big to enlarge.","Falta el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"The program that enhances images is missing. Reinstall EC-PhotoFix.","No encontré el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"I couldn't find the program that enhances images. Reinstall EC-PhotoFix.","No pude abrir el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"I couldn't open the program that enhances images. Reinstall EC-PhotoFix.","La imagen es demasiado grande para abrirla.":"The image is too big to open.","La imagen pesa más de 80 MB.":"The image is over 80 MB.","No encontré esa imagen.":"I couldn't find that image.","No pude abrir esa imagen. Prueba con JPG, PNG o WebP.":"I couldn't open that image. Try JPG, PNG or WebP.","No pude guardar la imagen.":"I couldn't save the image.","Tipo de imagen desconocido.":"Unknown image type.","Tu tarjeta de video no pudo con esta imagen y tampoco el procesador. Prueba con una imagen más chica o con x2.":"Neither your graphics card nor your processor could handle this image. Try a smaller image or x2.","Ya tienes muchas imágenes en la lista. Quita algunas primero.":"You already have many images in the list. Remove some first.","No hay una versión nueva para instalar.":"There is no new version to install.","No se pudo buscar actualización (¿sin internet?).":"Could not check for updates (no internet?).","El instalador se bajó dañado (no coincide su huella). Vuelve a intentar.":"The installer downloaded damaged (checksum mismatch). Try again."},"pt":{"Mejora tus imágenes con un clic":"Melhore suas imagens com um clique","ℹ Más información":"ℹ Mais informações","Actualizar":"Atualizar","Gratis · 100 % en tu PC":"Grátis · 100% no seu PC","🔍 Buscar actualización":"🔍 Procurar atualização","⏳ Buscando…":"⏳ Procurando…","Arrastra aquí tus imágenes":"Arraste suas imagens para cá","Una o varias. EC-PhotoFix las mejora solo: más resolución, sin cuadritos ni bordes pixelados.":"Uma ou várias. O EC-PhotoFix melhora sozinho: mais resolução, sem quadradinhos nem bordas pixeladas.","📂 Elegir imágenes":"📂 Escolher imagens","Tus originales no se tocan: la mejorada se guarda aparte. Todo pasa en tu PC, sin internet.":"Seus originais não são alterados: a melhorada é salva à parte. Tudo acontece no seu PC, sem internet.","⬇ Suelta tus imágenes aquí":"⬇ Solte suas imagens aqui","➕ Agregar imágenes":"➕ Adicionar imagens","💾 Guardar todas":"💾 Salvar todas","Quitar de la lista":"Tirar da lista","Lista para mejorar":"Pronta para melhorar","En fila ({0})":"Na fila ({0})","Demasiado grande":"Grande demais","Mejorando… {0}%":"Melhorando… {0}%","✓ Mejorada":"✓ Melhorada","✓ Guardada":"✓ Salva","No se pudo mejorar":"Não deu para melhorar","Antes":"Antes","Después":"Depois","Rueda del ratón: acercar · arrastra para moverte":"Roda do mouse: aproximar · arraste para se mover","✨ Mejorando tu imagen…":"✨ Melhorando sua imagem…","Ya casi…":"Quase lá…","{0}% · en una PC sin tarjeta potente tarda más":"{0}% · num PC sem placa de vídeo potente demora mais","✖ Cancelar":"✖ Cancelar","Se mejora en cuanto termine la anterior.":"Será melhorada assim que a anterior terminar.","↻ Intentar de nuevo":"↻ Tentar de novo","✨ Mejorar":"✨ Melhorar","¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.":"O que é? O EC-PhotoFix adivinha sozinho; se errou, mude aqui.","📷 Foto":"📷 Foto","🎨 Logo o dibujo":"🎨 Logo ou desenho","⚙ Más control":"⚙ Mais controle","Agrandar":"Aumentar","Formato al guardar":"Formato ao salvar","PNG: la mejor calidad. JPG: pesa menos (sin transparencia). WebP: ligera y con transparencia.":"PNG: a melhor qualidade. JPG: arquivo menor (sem transparência). WebP: leve e com transparência.","Tu imagen: {0}×{1} px → quedará de {2}×{3} px.":"Sua imagem: {0}×{1} px → vai ficar com {2}×{3} px.","📂 Abrir carpeta":"📂 Abrir pasta","💾 Guardar":"💾 Salvar","EC-PhotoFix la reconoció solo. Si se equivocó, cambia el tipo.":"O EC-PhotoFix reconheceu sozinho. Se errou, mude o tipo.","✓ Lista en {0} s. Mueve la barrita para comparar.":"✓ Pronta em {0} s. Mova a barrinha para comparar.","(con el procesador)":"(com o processador)","✓ Guardada: {0}":"✓ Salva: {0}","✓ Se guardaron {0} imágenes.":"✓ {0} imagens salvas.","Sí":"Sim","Cancelar":"Cancelar","Entendido":"Entendi","¿Quitar «{0}» de la lista?":"Tirar «{0}» da lista?","Solo se quita de esta lista de EC-PhotoFix. Tu imagen original NO se borra, ni las mejoradas que ya guardaste.":"Ela só sai desta lista do EC-PhotoFix. Sua imagem original NÃO é apagada, nem as melhoradas que você já salvou.","Ojo: esta imagen ya está mejorada pero no la has guardado; si la quitas, se pierde esa mejora.":"Atenção: esta imagem já está melhorada, mas você não salvou; se tirar, essa melhoria se perde.","Eso no es una imagen.":"Isso não é uma imagem.","Arrastra fotos o dibujos: JPG, PNG, WebP, BMP, TIFF o HEIC.":"Arraste fotos ou desenhos: JPG, PNG, WebP, BMP, TIFF ou HEIC.","⏳ Agregando {0} de {1}…":"⏳ Adicionando {0} de {1}…","Algunas imágenes no se pudieron agregar":"Algumas imagens não puderam ser adicionadas","Listo, guardada":"Pronto, salva","Las imágenes que arrastras se guardan en: {0}":"As imagens que você arrasta são salvas em: {0}","Las que eliges con «📂 Elegir imágenes» se guardan junto a su original. Tu original NO se toca.":"As que você escolhe com «📂 Escolher imagens» são salvas ao lado do original. Seu original NÃO é alterado.","Falta una parte de EC-PhotoFix":"Falta uma parte do EC-PhotoFix","🆕 Hay una versión nueva: EC-PhotoFix {0}":"🆕 Há uma versão nova: EC-PhotoFix {0}","Bajando EC-PhotoFix {0}… {1}%":"Baixando EC-PhotoFix {0}… {1}%","Instalando… EC-PhotoFix se va a cerrar y abrir solo.":"Instalando… o EC-PhotoFix vai fechar e abrir sozinho.","Qué trae EC-PhotoFix {0}":"O que traz o EC-PhotoFix {0}","¿Actualizar a EC-PhotoFix {0}?":"Atualizar para o EC-PhotoFix {0}?","EC-PhotoFix se cierra, se instala la versión nueva y se vuelve a abrir solo. Tus imágenes originales y las que ya guardaste NO se tocan; las mejoradas que no hayas guardado se pierden.":"O EC-PhotoFix fecha, instala a versão nova e abre sozinho de novo. Suas imagens originais e as que você já salvou NÃO são alteradas; as melhoradas que você não salvou se perdem.","✓ Estás al día.":"✓ Você está em dia.","Tienes EC-PhotoFix {0}, la más nueva.":"Você tem o EC-PhotoFix {0}, a mais nova.","Algo salió mal.":"Algo deu errado.","Algo salió mal al mejorar esta imagen.":"Algo deu errado ao melhorar esta imagem.","Solicitud inválida.":"Solicitação inválida.","No encontrado.":"Não encontrado.","Cancelado.":"Cancelado.","Ese archivo no es una imagen compatible (JPG, PNG, WebP, BMP, TIFF, HEIC…).":"Esse arquivo não é uma imagem compatível (JPG, PNG, WebP, BMP, TIFF, HEIC…).","Espera a que termine de mejorarse.":"Espere terminar de melhorar.","Espera a que terminen de mejorarse tus imágenes.":"Espere suas imagens terminarem de melhorar.","Esta imagen ya es muy grande para agrandarla tanto. Prueba con x2.":"Esta imagem já é grande demais para aumentar tanto. Tente x2.","Esta imagen ya es muy grande para agrandarla.":"Esta imagem já é grande demais para aumentar.","Falta el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"Falta o programa que melhora as imagens. Reinstale o EC-PhotoFix.","No encontré el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"Não encontrei o programa que melhora as imagens. Reinstale o EC-PhotoFix.","No pude abrir el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"Não consegui abrir o programa que melhora as imagens. Reinstale o EC-PhotoFix.","La imagen es demasiado grande para abrirla.":"A imagem é grande demais para abrir.","La imagen pesa más de 80 MB.":"A imagem tem mais de 80 MB.","No encontré esa imagen.":"Não encontrei essa imagem.","No pude abrir esa imagen. Prueba con JPG, PNG o WebP.":"Não consegui abrir essa imagem. Tente JPG, PNG ou WebP.","No pude guardar la imagen.":"Não consegui salvar a imagem.","Tipo de imagen desconocido.":"Tipo de imagem desconhecido.","Tu tarjeta de video no pudo con esta imagen y tampoco el procesador. Prueba con una imagen más chica o con x2.":"Nem sua placa de vídeo nem o processador deram conta desta imagem. Tente uma imagem menor ou x2.","Ya tienes muchas imágenes en la lista. Quita algunas primero.":"Você já tem muitas imagens na lista. Tire algumas primeiro.","No hay una versión nueva para instalar.":"Não há uma versão nova para instalar.","No se pudo buscar actualización (¿sin internet?).":"Não deu para procurar atualização (sem internet?).","El instalador se bajó dañado (no coincide su huella). Vuelve a intentar.":"O instalador baixou danificado (a impressão digital não bate). Tente de novo."},"zh":{"Mejora tus imágenes con un clic":"一键提升你的图片","ℹ Más información":"ℹ 更多信息","Actualizar":"更新","Gratis · 100 % en tu PC":"免费 · 100% 在你的电脑上处理","🔍 Buscar actualización":"🔍 检查更新","⏳ Buscando…":"⏳ 正在检查…","Arrastra aquí tus imágenes":"把图片拖到这里","Una o varias. EC-PhotoFix las mejora solo: más resolución, sin cuadritos ni bordes pixelados.":"一张或多张都可以。EC-PhotoFix 会自动处理：更高分辨率，去掉压缩方块和锯齿边缘。","📂 Elegir imágenes":"📂 选择图片","Tus originales no se tocan: la mejorada se guarda aparte. Todo pasa en tu PC, sin internet.":"原图不会被改动：提升后的图片另存。一切都在你的电脑上完成，无需联网。","⬇ Suelta tus imágenes aquí":"⬇ 在这里松开图片","➕ Agregar imágenes":"➕ 添加图片","💾 Guardar todas":"💾 全部保存","Quitar de la lista":"从列表移除","Lista para mejorar":"可以提升","En fila ({0})":"排队中（{0}）","Demasiado grande":"太大了","Mejorando… {0}%":"正在提升… {0}%","✓ Mejorada":"✓ 已提升","✓ Guardada":"✓ 已保存","No se pudo mejorar":"无法提升","Antes":"之前","Después":"之后","Rueda del ratón: acercar · arrastra para moverte":"鼠标滚轮：放大 · 拖动：移动","✨ Mejorando tu imagen…":"✨ 正在提升你的图片…","Ya casi…":"马上就好…","{0}% · en una PC sin tarjeta potente tarda más":"{0}% · 没有高性能显卡的电脑会慢一些","✖ Cancelar":"✖ 取消","Se mejora en cuanto termine la anterior.":"上一张完成后就会开始处理。","↻ Intentar de nuevo":"↻ 再试一次","✨ Mejorar":"✨ 提升","¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí.":"这是什么？EC-PhotoFix 会自动判断；如果判断错了，在这里修改。","📷 Foto":"📷 照片","🎨 Logo o dibujo":"🎨 标志或绘画","⚙ Más control":"⚙ 更多控制","Agrandar":"放大","Formato al guardar":"保存格式","PNG: la mejor calidad. JPG: pesa menos (sin transparencia). WebP: ligera y con transparencia.":"PNG：质量最好。JPG：文件更小（没有透明）。WebP：轻巧且支持透明。","Tu imagen: {0}×{1} px → quedará de {2}×{3} px.":"你的图片：{0}×{1} 像素 → 将变成 {2}×{3} 像素。","📂 Abrir carpeta":"📂 打开文件夹","💾 Guardar":"💾 保存","EC-PhotoFix la reconoció solo. Si se equivocó, cambia el tipo.":"EC-PhotoFix 已自动识别。如果识别错了，请更改类型。","✓ Lista en {0} s. Mueve la barrita para comparar.":"✓ 用时 {0} 秒完成。拖动滑杆进行对比。","(con el procesador)":"（使用处理器）","✓ Guardada: {0}":"✓ 已保存：{0}","✓ Se guardaron {0} imágenes.":"✓ 已保存 {0} 张图片。","Sí":"是","Cancelar":"取消","Entendido":"知道了","¿Quitar «{0}» de la lista?":"把“{0}”从列表移除？","Solo se quita de esta lista de EC-PhotoFix. Tu imagen original NO se borra, ni las mejoradas que ya guardaste.":"只是从 EC-PhotoFix 的列表中移除。你的原图不会被删除，已保存的提升图片也不会被删除。","Ojo: esta imagen ya está mejorada pero no la has guardado; si la quitas, se pierde esa mejora.":"注意：这张图片已经提升但还没保存；移除后，这次提升的结果会丢失。","Eso no es una imagen.":"这不是图片。","Arrastra fotos o dibujos: JPG, PNG, WebP, BMP, TIFF o HEIC.":"请拖入照片或绘画：JPG、PNG、WebP、BMP、TIFF 或 HEIC。","⏳ Agregando {0} de {1}…":"⏳ 正在添加第 {0} 张，共 {1} 张…","Algunas imágenes no se pudieron agregar":"有些图片无法添加","Listo, guardada":"完成，已保存","Las imágenes que arrastras se guardan en: {0}":"拖入的图片保存在：{0}","Las que eliges con «📂 Elegir imágenes» se guardan junto a su original. Tu original NO se toca.":"用“📂 选择图片”选的图片会保存在原图旁边。原图不会被改动。","Falta una parte de EC-PhotoFix":"EC-PhotoFix 缺少一个组件","🆕 Hay una versión nueva: EC-PhotoFix {0}":"🆕 有新版本：EC-PhotoFix {0}","Bajando EC-PhotoFix {0}… {1}%":"正在下载 EC-PhotoFix {0}… {1}%","Instalando… EC-PhotoFix se va a cerrar y abrir solo.":"正在安装… EC-PhotoFix 会自动关闭并重新打开。","Qué trae EC-PhotoFix {0}":"EC-PhotoFix {0} 的新内容","¿Actualizar a EC-PhotoFix {0}?":"更新到 EC-PhotoFix {0}？","EC-PhotoFix se cierra, se instala la versión nueva y se vuelve a abrir solo. Tus imágenes originales y las que ya guardaste NO se tocan; las mejoradas que no hayas guardado se pierden.":"EC-PhotoFix 会关闭、安装新版本并自动重新打开。你的原图和已保存的图片不会被改动；尚未保存的提升结果会丢失。","✓ Estás al día.":"✓ 已是最新版本。","Tienes EC-PhotoFix {0}, la más nueva.":"你使用的是 EC-PhotoFix {0}，这是最新版本。","Algo salió mal.":"出了点问题。","Algo salió mal al mejorar esta imagen.":"提升这张图片时出了点问题。","Solicitud inválida.":"无效的请求。","No encontrado.":"未找到。","Cancelado.":"已取消。","Ese archivo no es una imagen compatible (JPG, PNG, WebP, BMP, TIFF, HEIC…).":"这个文件不是支持的图片格式（JPG、PNG、WebP、BMP、TIFF、HEIC…）。","Espera a que termine de mejorarse.":"请等它提升完成。","Espera a que terminen de mejorarse tus imágenes.":"请等你的图片提升完成。","Esta imagen ya es muy grande para agrandarla tanto. Prueba con x2.":"这张图片已经很大，不能放大这么多。试试 x2。","Esta imagen ya es muy grande para agrandarla.":"这张图片已经太大，无法放大。","Falta el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"缺少提升图片的程序。请重新安装 EC-PhotoFix。","No encontré el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"找不到提升图片的程序。请重新安装 EC-PhotoFix。","No pude abrir el programa que mejora las imágenes. Reinstala EC-PhotoFix.":"无法打开提升图片的程序。请重新安装 EC-PhotoFix。","La imagen es demasiado grande para abrirla.":"图片太大，无法打开。","La imagen pesa más de 80 MB.":"图片超过 80 MB。","No encontré esa imagen.":"找不到这张图片。","No pude abrir esa imagen. Prueba con JPG, PNG o WebP.":"无法打开这张图片。试试 JPG、PNG 或 WebP。","No pude guardar la imagen.":"无法保存图片。","Tipo de imagen desconocido.":"未知的图片类型。","Tu tarjeta de video no pudo con esta imagen y tampoco el procesador. Prueba con una imagen más chica o con x2.":"你的显卡和处理器都无法处理这张图片。试试更小的图片或 x2。","Ya tienes muchas imágenes en la lista. Quita algunas primero.":"列表中的图片太多了。请先移除一些。","No hay una versión nueva para instalar.":"没有可安装的新版本。","No se pudo buscar actualización (¿sin internet?).":"无法检查更新（没有网络？）。","El instalador se bajó dañado (no coincide su huella). Vuelve a intentar.":"安装程序下载损坏（校验值不一致）。请再试一次。"}}; /* I18N-END */
+  const t = s => (s && I18N[LANG] && I18N[LANG][s]) || s || '';
+  const tf = (s, ...v) => t(s).replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  function i18n() {
+    if (LANG === 'es') return;
+    const D = I18N[LANG] || {};
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walker.nextNode());) { const k = n.nodeValue.trim(); if (k && D[k]) n.nodeValue = n.nodeValue.replace(k, D[k]); }
+    document.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el => {
+      for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v && D[v]) el.setAttribute(a, D[v]); }
+    });
+    document.title = 'EC-PhotoFix';
+  }
+  i18n();
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  async function api(path, body) {
+    const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+    const r = await fetch(path, opts);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) throw new Error(data.error || 'Algo salió mal.');
+    return data;
+  }
+
+  // ---------- diálogos con el estilo de la app ----------
+  // Primer renglón = título; los párrafos que dicen que algo NO se borra salen en verde.
+  function askBox(message, {ok, danger, info, html} = {}) {
+    return new Promise(resolve => {
+      const box = $('#askBox'), [title, ...rest] = String(message ?? '').split('\n\n');
+      const destructive = !info && !!danger;
+      $('#askTitle').innerHTML = `<span>${info ? 'ℹ️' : destructive ? '⚠️' : '❓'}</span><span>${esc(title)}</span>`;
+      $('#askBody').innerHTML = html || rest.map(x => `<p class="${/\bNO\b|NOT\b|NÃO\b|不会/.test(x) ? 'safe' : ''}">${esc(x)}</p>`).join('');
+      const yes = $('#askYes'), no = $('#askNo');
+      yes.textContent = ok || t(info ? 'Entendido' : 'Sí'); yes.className = 'btn ' + (destructive ? 'danger' : 'primary');
+      no.hidden = !!info; no.textContent = t('Cancelar');
+      const done = v => { box.hidden = true; document.removeEventListener('keydown', key, true); yes.onclick = no.onclick = box.onclick = null; resolve(v); };
+      const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(false); } else if (e.key === 'Enter') { e.preventDefault(); done(true); } };
+      yes.onclick = () => done(true); no.onclick = () => done(false); box.onclick = e => { if (e.target === box) done(false); };
+      document.addEventListener('keydown', key, true);
+      box.hidden = false; (info ? yes : no).focus();
+    });
+  }
+  const tell = (m, opts) => askBox(m, {info: true, ...opts});
+
+  // ---------- idioma ----------
+  const FLAG_SVG = {
+    es: '<svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#006847"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce1126"/><ellipse cx="15" cy="10.3" rx="2.6" ry="2.9" fill="#8c5a2b"/><path d="M12.6 12.2q2.4 2.2 4.8 0" stroke="#3c8d40" stroke-width=".8" fill="none"/></svg>',
+    en: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#b22234"/>' + [1, 3, 5, 7, 9, 11].map(i => `<rect y="${i * 20 / 13}" width="30" height="${20 / 13}" fill="#fff"/>`).join('') + `<rect width="13" height="${20 * 7 / 13}" fill="#3c3b6e"/>` + [[2, 2], [5, 2], [8, 2], [11, 2], [3.5, 4.5], [6.5, 4.5], [9.5, 4.5], [2, 7], [5, 7], [8, 7], [11, 7], [3.5, 9.5], [6.5, 9.5], [9.5, 9.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".55" fill="#fff"/>`).join('') + '</svg>',
+    pt: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#009c3b"/><path d="M15 2.2 27.5 10 15 17.8 2.5 10z" fill="#ffdf00"/><circle cx="15" cy="10" r="4.6" fill="#002776"/><path d="M10.6 9.1q4.6-1.3 8.8 1.4" stroke="#fff" stroke-width=".9" fill="none"/></svg>',
+    zh: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#de2910"/><path d="M5 2.4l1.18 3.62h3.8l-3.08 2.24 1.18 3.62L5 9.64 1.92 11.88 3.1 8.26.02 6.02h3.8z" fill="#ffde00"/>' + [[10, 2, 20], [12, 4, 45], [12, 7, 70], [10, 9, 20]].map(([x, y, r]) => `<path transform="translate(${x} ${y}) rotate(${r}) scale(.33) translate(-5 -7)" d="M5 2.4l1.18 3.62h3.8l-3.08 2.24 1.18 3.62L5 9.64 1.92 11.88 3.1 8.26.02 6.02h3.8z" fill="#ffde00"/>`).join('') + '</svg>',
+  };
+  const LANGS = [['es', 'Español'], ['en', 'English'], ['pt', 'Português (Brasil)'], ['zh', '中文（简体）']];
+  const flag = k => FLAG_SVG[k].replace('<svg ', '<svg class="flag" aria-hidden="true" ');
+  $('#langBtn').innerHTML = flag(LANG) + `<span>${LANGS.find(l => l[0] === LANG)[1]}</span>`;
+  $('#langMenu').innerHTML = LANGS.map(([k, n]) => `<li role="option" data-lang="${k}" aria-selected="${k === LANG}">${flag(k)}<span>${n}</span></li>`).join('');
+  $('#langBtn').addEventListener('click', e => { e.stopPropagation(); $('#langMenu').hidden = !$('#langMenu').hidden; });
+  $('#langMenu').addEventListener('click', async e => {
+    const li = e.target.closest('[data-lang]'); if (!li || li.dataset.lang === LANG) return;
+    try { await api('/api/settings', {ui_language: li.dataset.lang}); } catch (_) {}
+    location.reload();
+  });
+  document.addEventListener('click', e => {
+    $('#langMenu').hidden = true;
+    if (!e.target.closest('.morewrap')) $('#more').hidden = true;
+  });
+
+  // ---------- estado ----------
+  let S = {images: [], cfg: {format: 'png'}, update: {}};
+  let sel = null;            // id de la imagen que se ve
+  const autoQueued = new Set();  // las que ya se mandaron a mejorar solas
+
+  const STATUS = {
+    ready: () => t('Lista para mejorar'), queued: im => tf('En fila ({0})', im.queue_pos), too_big: () => t('Demasiado grande'),
+    working: im => tf('Mejorando… {0}%', Math.round(im.percent)), done: () => t('✓ Mejorada'), saved: () => t('✓ Guardada'), error: () => t('No se pudo mejorar'),
+  };
+  const stClass = im => im.status === 'done' || im.status === 'saved' ? 'ok' : im.status === 'error' || im.status === 'too_big' ? 'err' : im.status === 'working' || im.status === 'queued' ? 'work' : '';
+
+  function renderList() {
+    const list = $('#list');
+    const ids = S.images.map(i => i.id).join();
+    if (list.dataset.ids !== ids) {
+      list.dataset.ids = ids;
+      list.innerHTML = S.images.map(im => `<div class="item" data-id="${im.id}">
+        <img src="/img/${im.id}/thumb" alt="">
+        <div style="min-width:0"><div class="nm" title="${esc(im.name)}">${esc(im.name)}</div><div class="st"></div><div class="bar"><i></i></div></div>
+        <button class="x" title="${esc(t('Quitar de la lista'))}" data-remove="${im.id}">✖</button></div>`).join('');
+    }
+    for (const im of S.images) {
+      const el = list.querySelector(`[data-id="${im.id}"]`); if (!el) continue;
+      el.classList.toggle('sel', im.id === sel);
+      const st = el.querySelector('.st'); st.textContent = STATUS[im.status](im); st.className = 'st ' + stClass(im);
+      el.querySelector('.bar i').style.width = (im.status === 'working' ? im.percent : im.has_result ? 100 : 0) + '%';
+    }
+  }
+
+  function current() { return S.images.find(i => i.id === sel) || null; }
+
+  function renderTools() {
+    const im = current();
+    document.querySelectorAll('#kindSeg button').forEach(b => { b.classList.toggle('on', !!im && b.dataset.kind === im.kind); b.disabled = !im || im.status === 'working' || im.status === 'queued'; });
+    document.querySelectorAll('#scaleSeg button').forEach(b => {
+      b.classList.toggle('on', !!im && +b.dataset.scale === im.scale);
+      b.disabled = !im || !im.scales.includes(+b.dataset.scale) || im.status === 'working' || im.status === 'queued';
+    });
+    document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.fmt === S.cfg.format));
+    $('#scaleHelp').textContent = im ? tf('Tu imagen: {0}×{1} px → quedará de {2}×{3} px.', im.width, im.height, im.width * (im.scale || 1), im.height * (im.scale || 1)) : '';
+    $('#saveBtn').disabled = !im || !im.has_result;
+    $('#openBtn').disabled = !im || !im.saved_path;
+    $('#saveAll').disabled = !S.images.some(i => i.has_result && i.status !== 'saved');
+    const msg = $('#msg');
+    msg.className = '';
+    if (!im) msg.textContent = '';
+    else if (im.status === 'saved') { msg.className = 'ok'; msg.textContent = tf('✓ Guardada: {0}', im.saved_path); msg.title = im.saved_path; }
+    else if (im.status === 'error' || im.status === 'too_big') { msg.className = 'err'; msg.textContent = t(im.error); msg.title = ''; }
+    else if (im.status === 'done') { msg.className = 'ok'; msg.textContent = tf('✓ Lista en {0} s. Mueve la barrita para comparar.', im.seconds) + (im.device === 'cpu' ? ' ' + t('(con el procesador)') : ''); msg.title = ''; }
+    else { msg.textContent = im.kind === im.auto_kind ? t('EC-PhotoFix la reconoció solo. Si se equivocó, cambia el tipo.') : ''; msg.title = ''; }
+  }
+
+  function renderVeil() {
+    const im = current(), veil = $('#veil');
+    if (!im || im.has_result || !['working', 'queued', 'error', 'ready'].includes(im.status)) { veil.hidden = true; return; }
+    veil.hidden = false;
+    const btn = $('#veilBtn');
+    if (im.status === 'working') {
+      $('#veilTitle').textContent = t('✨ Mejorando tu imagen…');
+      $('#veilBar').style.width = im.percent + '%';
+      $('#veilSub').textContent = im.stage === 'finish' ? t('Ya casi…') : tf('{0}% · en una PC sin tarjeta potente tarda más', Math.round(im.percent));
+      btn.textContent = t('✖ Cancelar'); btn.dataset.act = 'cancel'; btn.hidden = false;
+    } else if (im.status === 'queued') {
+      $('#veilTitle').textContent = tf('En fila ({0})', im.queue_pos); $('#veilBar').style.width = '0';
+      $('#veilSub').textContent = t('Se mejora en cuanto termine la anterior.'); btn.textContent = t('✖ Cancelar'); btn.dataset.act = 'cancel'; btn.hidden = false;
+    } else {
+      $('#veilTitle').textContent = im.status === 'error' ? t('No se pudo mejorar') : t('Lista para mejorar'); $('#veilBar').style.width = '0';
+      $('#veilSub').textContent = im.status === 'error' ? t(im.error) : '';
+      btn.textContent = im.status === 'error' ? t('↻ Intentar de nuevo') : t('✨ Mejorar'); btn.dataset.act = 'enhance'; btn.hidden = false;
+    }
+  }
+
+  function render() {
+    const has = S.images.length > 0;
+    $('#empty').hidden = has; $('#side').hidden = !has; $('#stage').hidden = !has;
+    if (has && !current()) select(S.images[0].id);
+    renderList(); renderTools(); renderVeil(); loadImages();
+    const u = S.update || {};
+    $('#updText').textContent = u.state === 'available' ? tf('🆕 Hay una versión nueva: EC-PhotoFix {0}', u.latest)
+      : u.state === 'downloading' ? tf('Bajando EC-PhotoFix {0}… {1}%', u.latest, u.percent ?? '…')
+      : u.state === 'installing' ? t('Instalando… EC-PhotoFix se va a cerrar y abrir solo.') : '';
+    $('#updGo').hidden = u.state !== 'available'; $('#updInfo').hidden = !(u.state === 'available' && (u.history || []).length);
+  }
+
+  let polling = null, VERSION = '';
+  async function refresh() {
+    try { S = await api('/api/state'); } catch (_) { return; }
+    if (VERSION && S.version && S.version !== VERSION) { location.reload(); return; }  // se actualizó: cargar la ventana nueva
+    // Recién agregadas: se mejoran solas
+    const fresh = S.images.filter(i => i.status === 'ready' && !autoQueued.has(i.id));
+    if (fresh.length) { fresh.forEach(i => autoQueued.add(i.id)); api('/api/enhance', {ids: fresh.map(i => i.id)}).then(refresh).catch(e => setMsg(e.message, 'err')); }
+    render();
+  }
+  function loop() { clearTimeout(polling); polling = setTimeout(async () => { await refresh(); loop(); }, S.busy || (S.update || {}).state === 'downloading' ? 600 : 2500); }
+
+  function setMsg(text, cls = '') { const m = $('#msg'); m.textContent = t(text); m.className = cls; }
+
+  function select(id) { sel = id; view.reset(); renderList(); renderTools(); renderVeil(); loadImages(); }
+  $('#list').addEventListener('click', async e => {
+    const rm = e.target.closest('[data-remove]');
+    if (rm) {
+      e.stopPropagation();
+      const im = S.images.find(i => i.id === rm.dataset.remove); if (!im) return;
+      const ok = await askBox(tf('¿Quitar «{0}» de la lista?', im.name) + '\n\n' + t('Solo se quita de esta lista de EC-PhotoFix. Tu imagen original NO se borra, ni las mejoradas que ya guardaste.')
+        + (im.has_result && im.status !== 'saved' ? '\n\n' + t('Ojo: esta imagen ya está mejorada pero no la has guardado; si la quitas, se pierde esa mejora.') : ''),
+        {ok: t('Quitar de la lista'), danger: im.has_result && im.status !== 'saved'});
+      if (!ok) return;
+      await api('/api/remove', {ids: [im.id]}).catch(() => {});
+      if (sel === im.id) sel = null;
+      await refresh(); return;
+    }
+    const it = e.target.closest('.item'); if (it) select(it.dataset.id);
+  });
+
+  // ---------- agregar imágenes ----------
+  const EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.gif', '.heic', '.heif', '.avif'];
+  async function uploadFiles(files) {
+    files = [...files].filter(f => EXTS.some(x => f.name.toLowerCase().endsWith(x)));
+    if (!files.length) { tell(t('Eso no es una imagen.') + '\n\n' + t('Arrastra fotos o dibujos: JPG, PNG, WebP, BMP, TIFF o HEIC.')); return; }
+    const errors = []; let first = null;
+    for (const [n, f] of files.entries()) {
+      setMsg(tf('⏳ Agregando {0} de {1}…', n + 1, files.length));
+      try {
+        const r = await fetch('/api/upload', {method: 'POST', headers: {'X-EC': '1', 'X-File-Name': encodeURIComponent(f.name), 'Content-Type': 'application/octet-stream'}, body: f});
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.ok === false) throw new Error(d.error || 'Algo salió mal.');
+        first = first || d.id;
+      } catch (e) { errors.push(`${f.name}: ${t(e.message)}`); }
+    }
+    setMsg('');
+    if (first) sel = first;
+    await refresh();
+    if (first) select(first);
+    if (errors.length) tell(t('Algunas imágenes no se pudieron agregar') + '\n\n' + errors.join('\n'));
+  }
+  async function pick() {
+    try {
+      const r = await api('/api/pick', {});
+      if (r.ids.length) { sel = r.ids[0]; await refresh(); select(r.ids[0]); }
+      if (r.errors.length) tell(t('Algunas imágenes no se pudieron agregar') + '\n\n' + r.errors.map(x => `${x.name}: ${t(x.error)}`).join('\n'));
+    } catch (e) { tell(t(e.message)); }
+  }
+  $('#pickBig').addEventListener('click', pick); $('#pickMore').addEventListener('click', pick);
+  let dragDepth = 0;
+  const isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; $('#dropOverlay').hidden = false; });
+  window.addEventListener('dragover', e => { if (isFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropOverlay').hidden = true; });
+  window.addEventListener('drop', e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth = 0; $('#dropOverlay').hidden = true; uploadFiles(e.dataTransfer.files); });
+
+  // ---------- tipo, escala, formato ----------
+  async function setOpt(patch) {
+    const im = current(); if (!im) return;
+    try { await api('/api/set', {id: im.id, ...patch}); autoQueued.delete(im.id); await refresh(); } catch (e) { setMsg(e.message, 'err'); }
+  }
+  $('#kindSeg').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); const im = current(); if (b && im && b.dataset.kind !== im.kind) { view.keep = true; setOpt({kind: b.dataset.kind}); } });
+  $('#scaleSeg').addEventListener('click', e => { const b = e.target.closest('[data-scale]'); const im = current(); if (b && im && +b.dataset.scale !== im.scale) setOpt({scale: +b.dataset.scale}); });
+  $('#fmtSeg').addEventListener('click', async e => { const b = e.target.closest('[data-fmt]'); if (!b) return; try { S.cfg = (await api('/api/settings', {format: b.dataset.fmt})).cfg; renderTools(); } catch (_) {} });
+  $('#moreBtn').addEventListener('click', () => { $('#more').hidden = !$('#more').hidden; });
+
+  $('#veilBtn').addEventListener('click', async () => {
+    const im = current(); if (!im) return;
+    try {
+      if ($('#veilBtn').dataset.act === 'cancel') await api('/api/cancel', {id: im.id});
+      else { autoQueued.add(im.id); await api('/api/enhance', {ids: [im.id]}); }
+    } catch (e) { setMsg(e.message, 'err'); }
+    await refresh(); loop();
+  });
+
+  // ---------- guardar ----------
+  let firstSaveTold = false;
+  async function doSave(ids) {
+    try {
+      const r = await api('/api/save', {ids});
+      await refresh();
+      const dragged = r.saved.filter(s => !(S.images.find(i => i.id === s.id) || {}).from_disk);
+      if (dragged.length && !firstSaveTold) {
+        firstSaveTold = true;
+        tell(t('Listo, guardada') + '\n\n' + tf('Las imágenes que arrastras se guardan en: {0}', S.pictures) + '\n\n'
+          + t('Las que eliges con «📂 Elegir imágenes» se guardan junto a su original. Tu original NO se toca.'));
+      } else if (r.saved.length > 1) setMsg(tf('✓ Se guardaron {0} imágenes.', r.saved.length), 'ok');
+    } catch (e) { tell(t(e.message)); }
+  }
+  $('#saveBtn').addEventListener('click', () => { const im = current(); if (im) doSave([im.id]); });
+  $('#saveAll').addEventListener('click', () => doSave(S.images.filter(i => i.has_result && i.status !== 'saved').map(i => i.id)));
+  $('#openBtn').addEventListener('click', () => { const im = current(); if (im) api('/api/open', {id: im.id}).catch(() => {}); });
+
+  // ---------- antes y después (lienzo con barrita, zoom con la rueda) ----------
+  const cv = $('#cv'), ctx = cv.getContext('2d');
+  const imgs = {before: new Image(), after: new Image(), key: ''};
+  const view = {split: .5, zoom: 1, cx: .5, cy: .5, keep: false, reset() { if (this.keep) { this.keep = false; return; } this.split = .5; this.zoom = 1; this.cx = .5; this.cy = .5; }};
+  function loadImages() {
+    const im = current();
+    const key = im ? `${im.id}:${im.version}:${im.has_result}` : '';
+    if (key === imgs.key) return;
+    imgs.key = key;
+    if (!im) { draw(); return; }
+    if (imgs.before.dataset.id !== im.id) { imgs.before = new Image(); imgs.before.dataset.id = im.id; imgs.before.onload = draw; imgs.before.src = `/img/${im.id}/original`; }
+    imgs.after = new Image();
+    if (im.has_result) { imgs.after.onload = draw; imgs.after.src = `/img/${im.id}/result?v=${im.version}`; }
+    draw();
+  }
+  function layout() {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+    const im = current(); if (!im) return null;
+    const pad = 16 * dpr, W = cv.width - 2 * pad, H = cv.height - 2 * pad;
+    const fit = Math.min(W / im.width, H / im.height);
+    const dw = im.width * fit * view.zoom, dh = im.height * fit * view.zoom;
+    const x = cv.width / 2 - view.cx * dw, y = cv.height / 2 - view.cy * dh;
+    return {x, y, dw, dh, dpr, fit};
+  }
+  function draw() {
+    const L = layout(); ctx.clearRect(0, 0, cv.width, cv.height); if (!L) return;
+    const {x, y, dw, dh, dpr} = L;
+    const after = imgs.after.complete && imgs.after.naturalWidth && current()?.has_result;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (imgs.before.complete && imgs.before.naturalWidth) ctx.drawImage(imgs.before, x, y, dw, dh);
+    $('#tagBefore').hidden = $('#tagAfter').hidden = !after;
+    if (!after) return;
+    const sx = view.split * cv.width;
+    ctx.save(); ctx.beginPath(); ctx.rect(sx, 0, cv.width - sx, cv.height); ctx.clip(); ctx.drawImage(imgs.after, x, y, dw, dh); ctx.restore();
+    // la barrita
+    ctx.fillStyle = '#fff'; ctx.fillRect(sx - dpr, 0, 2 * dpr, cv.height);
+    ctx.beginPath(); ctx.arc(sx, cv.height / 2, 18 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#7c5cff'; ctx.fill();
+    ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `${14 * dpr}px Segoe UI, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('◀ ▶', sx, cv.height / 2 + dpr);
+  }
+  new ResizeObserver(draw).observe(cv);
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    const dpr = window.devicePixelRatio || 1, px = e.offsetX * dpr, sx = view.split * cv.width;
+    const onBar = !!current()?.has_result && (Math.abs(px - sx) < 24 * dpr || view.zoom === 1);
+    drag = {bar: onBar, x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy};
+    cv.setPointerCapture(e.pointerId);
+    if (onBar) { view.split = Math.min(1, Math.max(0, e.offsetX / cv.clientWidth)); draw(); }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) { const dpr = window.devicePixelRatio || 1; cv.style.cursor = current()?.has_result && (Math.abs(e.offsetX * dpr - view.split * cv.width) < 24 * dpr || view.zoom === 1) ? 'ew-resize' : view.zoom > 1 ? 'grab' : 'default'; return; }
+    if (drag.bar) view.split = Math.min(1, Math.max(0, e.offsetX / cv.clientWidth));
+    else { const L = layout(); if (!L) return; const dpr = L.dpr; view.cx = drag.cx - (e.clientX - drag.x) * dpr / L.dw; view.cy = drag.cy - (e.clientY - drag.y) * dpr / L.dh; }
+    draw();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault(); const L = layout(); if (!L) return;
+    const dpr = L.dpr, mx = e.offsetX * dpr, my = e.offsetY * dpr;
+    const ix = (mx - L.x) / L.dw, iy = (my - L.y) / L.dh;  // punto de la imagen bajo el ratón
+    view.zoom = Math.min(16, Math.max(1, view.zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+    if (view.zoom === 1) { view.cx = view.cy = .5; } else {
+      const dw = current().width * L.fit * view.zoom, dh = current().height * L.fit * view.zoom;
+      view.cx = ix - (mx - cv.width / 2) / dw; view.cy = iy - (my - cv.height / 2) / dh;
+    }
+    draw();
+  }, {passive: false});
+  cv.addEventListener('dblclick', () => { view.zoom = 1; view.cx = view.cy = .5; draw(); });
+
+  // ---------- actualizar ----------
+  function notesFor(h) { return (h.i18n && h.i18n[LANG]) || h.notes || ''; }
+  $('#updInfo').addEventListener('click', () => {
+    const hist = (S.update.history || []).slice(0, 3);
+    const html = hist.map(h => `<h4>EC-PhotoFix ${esc(h.version)}</h4>` + esc(notesFor(h)).split('\n').filter(Boolean).map(l => `<p>${l.replace(/^[-*]\s*/, '• ').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</p>`).join('')).join('');
+    tell(tf('Qué trae EC-PhotoFix {0}', S.update.latest), {html});
+  });
+  $('#updGo').addEventListener('click', async () => {
+    if (!await askBox(tf('¿Actualizar a EC-PhotoFix {0}?', S.update.latest) + '\n\n' + t('EC-PhotoFix se cierra, se instala la versión nueva y se vuelve a abrir solo. Tus imágenes originales y las que ya guardaste NO se tocan; las mejoradas que no hayas guardado se pierden.'), {ok: t('Actualizar')})) return;
+    try { await api('/api/update/install', {}); } catch (e) { tell(t(e.message)); }
+    await refresh(); loop();
+  });
+  $('#checkUpd').addEventListener('click', async () => {
+    $('#checkUpd').textContent = t('⏳ Buscando…');
+    try { await api('/api/update/check', {}); } catch (_) {}
+    for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 500)); await refresh(); if (!['checking'].includes(S.update.state)) break; }
+    $('#checkUpd').textContent = t('🔍 Buscar actualización');
+    const u = S.update;
+    if (u.state === 'uptodate') tell(t('✓ Estás al día.') + '\n\n' + tf('Tienes EC-PhotoFix {0}, la más nueva.', u.current));
+    else if (u.state === 'error') tell(t(u.error || 'No se pudo buscar actualización (¿sin internet?).'));
+  });
+
+  // ---------- arranque ----------
+  fetch('/api/info').then(r => r.json()).then(i => {
+    VERSION = i.version; $('#ver').textContent = `EC-PhotoFix ${i.version}`;
+    if (!i.engine) tell(t('Falta una parte de EC-PhotoFix') + '\n\n' + t('No encontré el programa que mejora las imágenes. Reinstala EC-PhotoFix.'));
+  }).catch(() => {});
+  setInterval(() => fetch('/api/ping').catch(() => {}), 10000);
+  refresh().then(loop);
+})();
+</script>
+</body>
+</html>
