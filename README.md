@@ -2,6 +2,11 @@
 
 **Mejora tus imágenes con un clic.** Gratis, para Windows y 100 % en tu PC: sin internet, sin cuentas, sin pagar.
 
+| | |
+|---|---|
+| ⬇️ **Descargar** | [Última versión](https://github.com/cesarmugica/EC-PhotoFix/releases/latest) · [Historial de versiones](CHANGELOG.md) |
+| 💬 **Reportar** | [Reportar un problema](https://github.com/cesarmugica/EC-PhotoFix/issues/new) |
+
 Arrastra una foto (o varias) y EC-PhotoFix hace solo lo que en Photoshop serían muchos pasos:
 
 - 🔍 **Más resolución (x2 o x4)** reconstruyendo el detalle, no solo estirando.
@@ -16,7 +21,9 @@ Parte de la familia EC: EC-Tok, EC-Tube, EC-Cam y EC-Voice.
 
 ## Descargar
 
-Baja el instalador `EC-PhotoFix-Setup-<versión>.exe` de la última versión y ábrelo. No pide permisos de administrador.
+**[⬇️ Descargar la última versión](https://github.com/cesarmugica/EC-PhotoFix/releases/latest)** · [Historial de versiones](CHANGELOG.md)
+
+Baja `EC-PhotoFix-Setup-x.y.z.exe` de la [última versión](https://github.com/cesarmugica/EC-PhotoFix/releases/latest) y ábrelo (no pide permisos de administrador). Si SmartScreen avisa, elige *Más información → Ejecutar de todas formas*.
 
 ## Cómo está hecho
 
