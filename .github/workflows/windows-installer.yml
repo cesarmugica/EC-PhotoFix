@@ -6,6 +6,7 @@ name: Instalador Windows
 on:
   push:
     branches: [main]
+    paths-ignore: ['tools/convert_faces.py', '.github/workflows/modelos.yml', 'README.md']
   workflow_dispatch:
 
 permissions:
