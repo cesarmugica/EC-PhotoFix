@@ -1,5 +1,9 @@
 # Cambios de EC-PhotoFix
 
+## 1.2.2
+
+- 🙂 **Arreglado: en algunas PCs la cara salía como un negativo de foto (un rombo encima de la cara).** Algunas tarjetas de video integradas rehacen mal las caras. Ahora EC-PhotoFix revisa cada cara rehecha: si no se parece a la original, la rehace con el procesador y **lo recuerda** para las siguientes. Si aun así no sale bien, deja esa cara como estaba en lugar de pegar algo raro.
+
 ## 1.2.1
 
 - 🧠 **Ya no parece que termina y vuelve a empezar.** En algunas tarjetas de video (sobre todo las integradas de laptop), el modo rápido sale en negro y había que repetir la imagen con pedazos más chicos. Ahora EC-PhotoFix **recuerda** qué funciona en tu PC y las siguientes imágenes empiezan directo así, sin tirar trabajo. También se agregó un paso intermedio (pedazos medianos), más rápido que los chicos.

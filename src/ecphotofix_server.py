@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -89,7 +89,7 @@ def _no_window_flags() -> int:
 # ---------------------------------------------------------------------------
 CONFIG_PATH = HOME / "config.json"
 CONFIG_LOCK = threading.Lock()
-DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0}  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
+DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False}  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
 
 
 def _installer_language() -> str:
@@ -113,6 +113,7 @@ def load_config() -> dict:
         cfg["format"] = "png"
     if not isinstance(cfg["gpu_attempt"], int) or not 0 <= cfg["gpu_attempt"] < len(engine.ATTEMPTS):
         cfg["gpu_attempt"] = 0
+    cfg["faces_cpu"] = cfg.get("faces_cpu") is True
     return cfg
 
 
@@ -153,7 +154,11 @@ def _load_faces():
         if not found:
             log("Caras: no están los modelos (el tipo «Persona» no aparece).")
             return None
-        return faces.FaceRestorer(found[0], found[1], log)
+        def remember_cpu() -> None:  # 1.2.2: la tarjeta de esta PC rehace mal las caras
+            CONFIG["faces_cpu"] = True
+            save_config()
+
+        return faces.FaceRestorer(found[0], found[1], log, cpu_only=CONFIG.get("faces_cpu") is True, on_cpu_fallback=remember_cpu)
     except Exception as exc:  # noqa: BLE001
         log(f"Caras: no se pudieron cargar: {exc!r}")
         return None

@@ -109,3 +109,58 @@ def test_persona_en_el_servidor_y_cambiar_sin_repetir_real_esrgan(tmp_path, fake
         T.PORT = old
         p.terminate()
         p.wait(5)
+
+
+def _negative_gfpgan(path):
+    """Un «GFPGAN» que entrega el negativo de la cara (lo que hizo la Intel HD 520 de César con DirectML)."""
+    import onnx
+    from onnx import TensorProto, helper
+
+    x = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 512, 512])
+    y = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 3, 512, 512])
+    g = helper.make_graph([helper.make_node("Neg", ["input"], ["output"])], "gfpgan_negativo", [x], [y])
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(path))
+    return path
+
+
+def _face_setup(tmp_path, gfpgan):
+    models = make_fake_face_models(tmp_path / "m")
+    calls = []
+    fr = F.FaceRestorer(gfpgan or models / "gfpgan-1.4-fp16.onnx", models / "retinaface-mobile0.25.onnx", lambda m: None,
+                        on_cpu_fallback=lambda: calls.append(1))
+    original = Image.open(make_photo(tmp_path / "f.png", (600, 500))).convert("RGB")
+    points = np.array([[290, 230], [320, 230], [305, 245], [293, 262], [317, 262]], float)
+    fr.detect = lambda img, threshold=0.8: [{"box": [270, 200, 340, 290], "score": 1.0, "points": points}]
+    return fr, original, models, calls
+
+
+def test_cara_en_negativo_no_se_pega(tmp_path):
+    """1.2.2: si la cara rehecha no se parece a la original (negativo, basura), se deja la foto como estaba."""
+    fr, original, _m, _c = _face_setup(tmp_path, _negative_gfpgan(tmp_path / "neg.onnx"))
+    up = original.resize((1200, 1000), Image.Resampling.LANCZOS)
+    before = np.asarray(up).copy()
+    assert fr.enhance(original, up) == 0
+    assert (np.asarray(up) == before).all()
+
+
+def test_tarjeta_que_rehace_mal_pasa_al_procesador_y_se_recuerda(tmp_path):
+    fr, original, models, calls = _face_setup(tmp_path, None)
+    fr._load()
+    import onnxruntime as ort
+
+    fr._gfp = ort.InferenceSession(str(_negative_gfpgan(tmp_path / "neg.onnx")), providers=["CPUExecutionProvider"])
+    fr.device = "gpu"  # como si la sesión mala fuera la de la tarjeta
+    up = original.resize((1200, 1000), Image.Resampling.LANCZOS)
+    assert fr.enhance(original, up) == 1          # se rehizo con el «procesador» (el GFPGAN bueno)
+    assert fr.cpu_only and fr.device == "cpu" and calls == [1]
+
+
+def test_parecido_con_caras_reales_de_referencia():
+    """Los límites salen de medir GFPGAN real: buenas r≥0.97; negativo r≈−1; basura r≈0."""
+    rng = np.random.default_rng(3)
+    base = Image.fromarray((rng.random((64, 64, 3)) * 255).astype(np.uint8)).resize((512, 512), Image.Resampling.BICUBIC)
+    from PIL import ImageFilter, ImageOps
+
+    assert F.FaceRestorer.looks_right(base, base.filter(ImageFilter.UnsharpMask(4, 150)))
+    assert not F.FaceRestorer.looks_right(base, ImageOps.invert(base))
+    assert not F.FaceRestorer.looks_right(base, Image.new("RGB", (512, 512), (0, 0, 0)))

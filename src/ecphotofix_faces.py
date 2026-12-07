@@ -110,19 +110,22 @@ def warp(img: Image.Image, m_out_to_in: np.ndarray, size: tuple[int, int], fill=
 
 # ---------------------------------------------------------------------------
 class FaceRestorer:
-    def __init__(self, gfpgan: Path, detector: Path, log: Callable[[str], None]) -> None:
+    def __init__(self, gfpgan: Path, detector: Path, log: Callable[[str], None], cpu_only: bool = False,
+                 on_cpu_fallback: Callable[[], None] = lambda: None) -> None:
         self.gfpgan_path, self.detector_path, self.log = gfpgan, detector, log
         self._gfp = self._det = None
         self.device = ""
+        self.cpu_only = cpu_only                  # 1.2.2: esta PC ya sabe que su tarjeta rehace mal las caras
+        self.on_cpu_fallback = on_cpu_fallback    # para recordarlo (lo guarda el servidor en los ajustes)
         self.lock = threading.Lock()
 
-    def _session(self, path: Path):
+    def _session(self, path: Path, gpu: bool = True):
         import onnxruntime as ort
 
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
         available = ort.get_available_providers()
-        if "DmlExecutionProvider" in available:
+        if gpu and not self.cpu_only and "DmlExecutionProvider" in available:
             # DirectML: cualquier tarjeta de video en Windows. Pide estas dos opciones.
             opts.enable_mem_pattern = False
             opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
@@ -135,7 +138,8 @@ class FaceRestorer:
 
     def _load(self, gfpgan: bool = True) -> None:
         if self._det is None:
-            self._det = self._session(self.detector_path)
+            self._det = self._session(self.detector_path, gpu=False)  # 1.7 MB: en el procesador es instantáneo y seguro
+            self.device = ""
         if gfpgan and self._gfp is None:
             self._gfp = self._session(self.gfpgan_path)
             self.log(f"Caras: {self.gfpgan_path.name} en {self.device}")
@@ -173,6 +177,37 @@ class FaceRestorer:
         return faces[:MAX_FACES]
 
     # ---------- rehacer ----------
+    @staticmethod
+    def looks_right(crop: Image.Image, restored: Image.Image) -> bool:
+        """1.2.2: ¿la cara rehecha se parece a la original? (forma y tonos en chiquito).
+        Una buena da r≈0.97–1.00 y diferencia ≈3; un «negativo» r≈−1; basura r≈0 y diferencia 50+."""
+        ga = np.asarray(crop.convert("L").resize((64, 64), Image.Resampling.BOX), np.float32).ravel()
+        gb = np.asarray(restored.convert("L").resize((64, 64), Image.Resampling.BOX), np.float32).ravel()
+        if not np.isfinite(gb).all() or ga.std() < 1 or gb.std() < 1:
+            return False
+        r = float(np.corrcoef(ga, gb)[0, 1])
+        ca = np.asarray(crop.convert("RGB").resize((16, 16), Image.Resampling.BOX), np.float32)
+        cb = np.asarray(restored.convert("RGB").resize((16, 16), Image.Resampling.BOX), np.float32)
+        return r >= 0.75 and float(np.abs(ca - cb).mean()) <= 25
+
+    def restore_checked(self, crop: Image.Image) -> Image.Image | None:
+        """Rehace una cara y revisa que esté bien. Si con la tarjeta sale mal, se pasa al procesador (y se recuerda).
+        Si ni así, None: esa cara se deja como estaba."""
+        restored = self.restore_crop(crop)
+        if self.looks_right(crop, restored):
+            return restored
+        if self.device == "gpu":
+            self.log("Caras: la tarjeta de video las rehace mal; sigo con el procesador (y lo recuerdo).")
+            self._gfp = self._session(self.gfpgan_path, gpu=False)
+            self.cpu_only = True
+            with contextlib.suppress(Exception):
+                self.on_cpu_fallback()
+            restored = self.restore_crop(crop)
+            if self.looks_right(crop, restored):
+                return restored
+        self.log("Caras: una cara no salió bien; se deja como estaba.")
+        return None
+
     def restore_crop(self, crop: Image.Image) -> Image.Image:
         x = (np.asarray(crop.convert("RGB"), dtype=np.float32) / 255.0 - 0.5) / 0.5
         x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
@@ -189,6 +224,7 @@ class FaceRestorer:
             self._load()
             scale = upscaled.width / original.width
             src = original.convert("RGB")
+            done = 0
             mask512 = Image.new("L", (512, 512), 0)
             # máscara con orilla suave (en el espacio de la cara de 512)
             mask512.paste(255, (24, 24, 488, 488))
@@ -196,7 +232,10 @@ class FaceRestorer:
             for n, face in enumerate(faces):
                 m = similarity(face["points"], TEMPLATE_512)        # original → cara 512
                 crop = warp(src, invert(m), (512, 512))              # cada punto de la cara toma su color en la original
-                restored = self.restore_crop(crop)
+                restored = self.restore_checked(crop)
+                if restored is None:
+                    progress((n + 1) / len(faces))
+                    continue
                 # cara 512 → imagen agrandada: (x,y) agrandada = scale · inv(m) · cara
                 inv = invert(m) * scale
                 corners = np.array([[0, 0, 1], [512, 0, 1], [0, 512, 1], [512, 512, 1]], np.float64) @ inv.T
@@ -214,5 +253,6 @@ class FaceRestorer:
                 region = upscaled.crop((x0, y0, x1, y1))
                 region.paste(face_img if region.mode == "RGB" else face_img.convert(region.mode), (0, 0), face_mask)
                 upscaled.paste(region, (x0, y0))
+                done += 1
                 progress((n + 1) / len(faces))
-            return len(faces)
+            return done
