@@ -7,7 +7,7 @@
 | ⬇️ **Descargar** | [Última versión](https://github.com/cesarmugica/EC-PhotoFix/releases/latest) · [Historial de versiones](CHANGELOG.md) |
 | 💬 **Reportar** | [Reportar un problema](https://github.com/cesarmugica/EC-PhotoFix/issues/new) |
 
-Arrastra una foto (o varias) y EC-PhotoFix hace solo lo que en Photoshop serían muchos pasos:
+Arrastra una foto (o varias), presiona **✨ Mejorar** y EC-PhotoFix hace solo lo que en Photoshop serían muchos pasos:
 
 - 🔍 **Más resolución (x2 o x4)** reconstruyendo el detalle, no solo estirando.
 - 🧹 **Sin «cuadritos» ni bordes pixelados** (como los de las fotos reenviadas por WhatsApp).

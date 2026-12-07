@@ -233,3 +233,38 @@ def test_usar_procesador_o_tarjeta(tmp_path, fake_log):
         PORT = old
         p.terminate()
         p.wait(5)
+
+
+def test_mejorar_otra_vez_rehace_desde_cero(server, tmp_path, fake_log):
+    """1.4.0: ✨ Mejorar en una ya mejorada la rehace con los ajustes de ahora (no reutiliza lo de Real-ESRGAN)."""
+    image_id = upload(make_photo(tmp_path / "x.jpg"))[1]["id"]
+    assert im_state(image_id)["status"] == "ready"  # agregar no la mejora sola
+    time.sleep(0.5)
+    assert im_state(image_id)["status"] == "ready" and fake_log.read_text() == ""
+    call("/api/enhance", {"ids": [image_id]})
+    wait_done(image_id)
+    assert call("/api/enhance", {"ids": [image_id]})[1]["queued"] == 0  # sin «again» no se repite
+    assert call("/api/enhance", {"ids": [image_id], "again": True})[1]["queued"] == 1
+    im = wait_done(image_id)
+    assert im["status"] == "done" and im["version"] == 2
+    assert len(fake_log.read_text().splitlines()) == 2
+
+
+def test_formatos(server, tmp_path):
+    """1.4.0: se abren WebP, AVIF, TIFF, BMP, GIF, ICO, TGA, JPEG 2000, PCX, PPM, QOI, DDS y JFIF."""
+    from PIL import Image, features
+
+    im = Image.new("RGB", (64, 64), (200, 80, 20))  # cuadrada: los .ico siempre son cuadrados
+    fmts = {"webp": "WEBP", "tif": "TIFF", "bmp": "BMP", "gif": "GIF", "ico": "ICO", "tga": "TGA", "jp2": "JPEG2000",
+            "pcx": "PCX", "ppm": "PPM", "qoi": "QOI", "dds": "DDS", "jfif": "JPEG"}
+    if features.check("avif"):
+        fmts["avif"] = "AVIF"
+    for ext, fmt in fmts.items():
+        path = tmp_path / f"img.{ext}"
+        im.save(path, fmt)
+        st, r = upload(path)
+        assert st == 200, (ext, r)
+        got = im_state(r["id"])
+        assert (got["width"], got["height"]) == (64, 64), ext
+    info = call("/api/info")[1]
+    assert {".avif", ".webp", ".psd", ".heic"} <= set(info["exts"])

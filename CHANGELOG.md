@@ -1,5 +1,12 @@
 # Cambios de EC-PhotoFix
 
+## 1.4.0
+
+- ✨ **Botón «Mejorar».** Las imágenes ya no se mejoran solas al agregarlas: primero eliges el tipo y los ajustes (escala, **Usar** tarjeta o procesador…) y luego presionas **✨ Mejorar**. Para varias a la vez está **✨ Mejorar todas**. Si una ya está mejorada, «Mejorar» la vuelve a hacer con los ajustes de ahora.
+- 🎨 El botón morado siempre es el siguiente paso: **✨ Mejorar** antes y **💾 Guardar** después.
+- ⚙️ **Más control** se pasó a la columna de la izquierda.
+- 🖼️ **Más formatos**: además de JPG, PNG, WebP, AVIF, HEIC, BMP, TIFF y GIF, ahora abre JFIF, ICO, TGA, JPEG 2000, PSD de Photoshop, PCX, PPM, QOI y DDS.
+
 ## 1.3.1
 
 - ⚙️ **Nueva opción «Usar»** en **Más control**: **Automático** (prueba y recuerda lo que funciona en tu PC, como hasta ahora), **Tarjeta** (siempre empieza con la tarjeta de video; la más fina en PCs con buena tarjeta) o **Procesador** (directo al procesador, imagen y caras: el más seguro, y en laptops sencillas hasta más rápido). En Automático te dice qué aprendió de tu PC.

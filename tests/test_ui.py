@@ -75,7 +75,14 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     logo = make_logo(tmp_path / "logo.png", alpha=True)
     page.evaluate(DROP_JS, [[["playa.jpg", b64(photo), "image/jpeg"], ["logo.png", b64(logo), "image/png"]]])
     page.wait_for_selector(".item >> nth=1")
-    # se mejora sola: primero se ve el avance…
+    # 1.4.0: NO se mejora sola; espera a que se presione ✨ Mejorar (así se pueden cambiar los ajustes antes)
+    page.wait_for_timeout(1200)
+    assert page.inner_text(".item.sel .st") == "Por mejorar"
+    assert page.is_hidden("#veil") and "✨ Mejorar" in page.inner_text("#msg")
+    assert "primary" in page.get_attribute("#enhanceBtn", "class") and page.is_disabled("#saveBtn")
+    page.screenshot(path=str(SHOTS / "2a-lista.png"))
+    page.click("#enhanceBtn")
+    # primero se ve el avance…
     page.wait_for_selector("#veil:not([hidden])")
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / "2-mejorando.png"))
@@ -85,11 +92,14 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     assert page.locator("#kindSeg button.on").inner_text() == "🙂 Persona"  # el detector de prueba siempre ve una cara
     assert page.locator("#kindSeg button:visible").count() == 3
     assert "caras rehechas: 1" in page.inner_text("#msg")
+    assert "primary" in page.get_attribute("#saveBtn", "class") and "primary" not in page.get_attribute("#enhanceBtn", "class")
+    assert page.inner_text(".item >> nth=1 >> .st") == "Por mejorar"  # la otra sigue esperando
+    page.click("#enhanceAll")
     page.wait_for_function("document.querySelectorAll('.item .st.ok').length === 2", timeout=15000)
     page.screenshot(path=str(SHOTS / "3-antes-despues.png"))
 
     # Los botones de abajo no cambian de tamaño ni de lugar al operar
-    boxes = lambda: [page.locator(s).bounding_box() for s in ("#moreBtn", "#openBtn", "#saveBtn", "#kindSeg", "#strengthBox")]  # noqa: E731
+    boxes = lambda: [page.locator(s).bounding_box() for s in ("#moreBtn", "#openBtn", "#saveBtn", "#enhanceBtn", "#kindSeg", "#strengthBox")]  # noqa: E731
     before = boxes()
     page.mouse.move(600, 300)
     page.mouse.down()
@@ -136,7 +146,10 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     page.click("#devSeg [data-dev='auto']")
     page.wait_for_function("document.querySelector('#devHelp').textContent.startsWith('Automático')")
     page.click("header")  # cerrar el panel
-    page.wait_for_selector(".item.sel .st.ok", timeout=15000)  # se volvió a mejorar sola a x2
+    page.wait_for_timeout(800)
+    assert page.inner_text(".item.sel .st") == "Por mejorar"  # cambió la escala: espera ✨ Mejorar
+    page.click("#enhanceBtn")
+    page.wait_for_selector(".item.sel .st.ok", timeout=15000)
 
     # Quitar: diálogo propio que dice qué se borra y qué no
     page.click(".item.sel .x")
@@ -180,6 +193,6 @@ def test_ventana_angosta(page):
         page.evaluate("document.querySelector('#stage').hidden = false; document.querySelector('#empty').hidden = true")
         brand = page.locator(".brand span").bounding_box()
         assert brand["height"] < 30, f"el título se parte en {width}px"
-        for sel in ("#saveBtn", "#openBtn", "#moreBtn", "#langBtn", "#strengthBox", "#kindSeg"):
+        for sel in ("#saveBtn", "#enhanceBtn", "#openBtn", "#moreBtn", "#langBtn", "#strengthBox", "#kindSeg"):
             box = page.locator(sel).bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"

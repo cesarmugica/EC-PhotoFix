@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.4.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -299,13 +299,17 @@ def set_options(image_id: str, kind: str | None, scale: int | None, strength: in
         return item
 
 
-def enqueue(ids: list[str]) -> int:
+def enqueue(ids: list[str], again: bool = False) -> int:
+    """Mandar a mejorar. «again» (botón ✨ Mejorar en una ya mejorada): rehacerla desde cero con los ajustes de ahora
+    (por ejemplo otro «Usar»), sin reutilizar lo de Real-ESRGAN."""
     if EXE is None:
         raise engine.EngineError("Falta el programa que mejora las imágenes. Reinstala EC-PhotoFix.")
     n = 0
     with LOCK:
         for image_id in ids:
             item = IMAGES.get(image_id)
+            if item and again and item["status"] in ("done", "saved") and image_id not in QUEUE:
+                item.update(status="ready", result=None, base=None, saved_path="", saved_folder="")
             if item and item["status"] in ("ready", "error") and image_id not in QUEUE:
                 item["status"], item["error"] = "queued", ""
                 QUEUE.append(image_id)
@@ -631,7 +635,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
         elif path == "/api/info":
             self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None,
-                            "faces": FACES is not None})
+                            "faces": FACES is not None, "exts": list(engine.INPUT_EXTS)})
         elif path == "/api/state":
             LAST_PING = time.time()
             self.send_json(self.state())
@@ -678,7 +682,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             elif path == "/api/enhance":
                 ids = [str(x) for x in body.get("ids") or []]
-                self.send_json({"ok": True, "queued": enqueue(ids)})
+                self.send_json({"ok": True, "queued": enqueue(ids, again=body.get("again") is True)})
             elif path == "/api/cancel":
                 cancel(str(body.get("id")))
                 self.send_json({"ok": True})

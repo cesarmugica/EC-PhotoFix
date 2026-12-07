@@ -35,7 +35,10 @@ MODEL_PHOTO = "realesrgan-x4plus"            # fotos (también quita los «cuadr
 MODEL_ART = "realesrgan-x4plus-anime"         # logos y dibujos: orillas limpias, colores parejos
 MODEL_ART_X2 = "realesr-animevideov3-x2"      # dibujos a x2 directo (más rápido, sin pasar por x4)
 
-INPUT_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".gif", ".heic", ".heif", ".avif")
+# 1.4.0: todo lo que Pillow (y pillow-heif para iPhone) sabe leer
+INPUT_EXTS = (".jpg", ".jpeg", ".jfif", ".jpe", ".png", ".webp", ".avif", ".heic", ".heif", ".bmp", ".dib", ".tif", ".tiff",
+              ".gif", ".ico", ".tga", ".jp2", ".j2k", ".jpf", ".jpx", ".psd", ".pcx", ".ppm", ".pgm", ".pbm", ".pnm",
+              ".qoi", ".dds", ".sgi", ".rgb")
 FORMATS = {"png": ".png", "jpg": ".jpg", "webp": ".webp"}
 
 MAX_OUT_SIDE = 8192     # el lado largo del resultado (más grande ya no cabe bien en memoria de una PC común)
