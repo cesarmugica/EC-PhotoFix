@@ -3,6 +3,7 @@
 #  - convert_faces.py      → modelos-caras-<n>  (GFPGAN 1.4 y RetinaFace)
 #  - convert_upscalers.py  → modelos-cpu-<n>    (Real-ESRGAN compactos para el respaldo con el procesador)
 #  - fetch_background.py   → modelos-fondo-<n>  (ISNet para quitar fondos complicados, copia verificada)
+#  - convert_oldphoto.py   → modelos-vieja-<n>  (detector de rayones de Microsoft y LaMa para rellenar)
 name: Modelos
 
 on:
@@ -15,7 +16,7 @@ on:
         description: 'Qué convertir'
         default: 'convert_faces.py'
         type: choice
-        options: ['convert_faces.py', 'convert_upscalers.py', 'fetch_background.py']
+        options: ['convert_faces.py', 'convert_upscalers.py', 'fetch_background.py', 'convert_oldphoto.py']
 
 permissions:
   contents: write
@@ -42,5 +43,5 @@ jobs:
           TAG="${{ inputs.tag }}"
           cp windows/TERCEROS.txt modelos/ 2>/dev/null || true
           printf 'Modelos de EC-PhotoFix convertidos a ONNX desde los pesos oficiales con tools/%s (ver el registro de la compilación y SHA256SUMS.txt). Licencias en TERCEROS.txt y LICENSE-GFPGAN.txt.\n\nNo es una versión de la app.\n' "${{ inputs.script }}" > notas.md
-          gh release create "$TAG" modelos/*.onnx modelos/SHA256SUMS.txt modelos/TERCEROS.txt $(ls modelos/LICENSE-GFPGAN.txt 2>/dev/null) \
+          gh release create "$TAG" modelos/*.onnx modelos/SHA256SUMS.txt modelos/TERCEROS.txt $(ls modelos/LICENSE-*.txt 2>/dev/null) \
             --prerelease --latest=false --title "Modelos ($TAG)" --notes-file notas.md
