@@ -222,8 +222,11 @@ class FaceRestorer:
         y = np.clip((y.transpose(1, 2, 0) + 1) / 2, 0, 1)
         return Image.fromarray((y * 255.0 + 0.5).astype(np.uint8), "RGB")
 
-    def enhance(self, original: Image.Image, upscaled: Image.Image, progress: Callable[[float], None] = lambda p: None) -> int:
-        """Rehace las caras de «original» y las pega en «upscaled» (que se modifica). Regresa cuántas."""
+    def enhance(self, original: Image.Image, upscaled: Image.Image, progress: Callable[[float], None] = lambda p: None,
+                weight: float = 1.0) -> int:
+        """Rehace las caras de «original» y las pega en «upscaled» (que se modifica). Regresa cuántas.
+        «weight» (1.6.0): qué tanto de GFPGAN (1 = todo). En fotos viejas muy borrosas, GFPGAN puede «inventar» otra
+        cara; mezclarla con la original la deja nítida pero parecida a la persona."""
         with self.lock:
             faces = self.detect(original)
             if not faces:
@@ -243,6 +246,8 @@ class FaceRestorer:
                 if restored is None:
                     progress((n + 1) / len(faces))
                     continue
+                if weight < 1:
+                    restored = Image.blend(crop.convert("RGB"), restored, max(0.0, weight))
                 # cara 512 → imagen agrandada: (x,y) agrandada = scale · inv(m) · cara
                 inv = invert(m) * scale
                 corners = np.array([[0, 0, 1], [512, 0, 1], [0, 512, 1], [512, 512, 1]], np.float64) @ inv.T

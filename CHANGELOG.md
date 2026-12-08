@@ -1,5 +1,13 @@
 # Cambios de EC-PhotoFix
 
+## 1.6.0
+
+- 🕰️ **Nuevo tipo «Vieja» para fotos viejas.** Lo eliges, presionas **✨ Mejorar** y EC-PhotoFix hace todo solo:
+  - Encuentra los **rayones, dobleces y grietas** y las **motitas de polvo**, y los **rellena** con inteligencia artificial, como si nunca hubieran estado.
+  - **Recupera el color**: más contraste y menos tono sepia, sin dejarla fría ni con colores inventados.
+  - La agranda y, si hay caras, las **rehace** cuidando que se sigan pareciendo a la persona.
+- Sin perillas nuevas: si quieres que se vea más como la original, baja la **Intensidad**.
+
 ## 1.5.0
 
 - 🧹 **Quitar el fondo.** Nuevo botón **🧹 Fondo** en la columna de la izquierda:

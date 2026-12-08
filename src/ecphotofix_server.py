@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -205,6 +205,24 @@ def _load_bg_ai():
 BG_AI = _load_bg_ai()
 
 
+def _load_old():
+    """1.6.0: «Foto vieja» (detector de rayones + LaMa). Con que esté uno de los dos, el tipo aparece."""
+    try:
+        import ecphotofix_oldphoto as oldmod
+
+        det, lama = oldmod.find_models(APP_DIR / "bin" / "models-vieja", ROOT / "bin" / "models-vieja")
+        if not det and not lama:
+            log("Foto vieja: no están los modelos (el tipo «Vieja» no aparece).")
+            return None
+        return oldmod.OldPhotoRestorer(det, lama, log)
+    except Exception as exc:  # noqa: BLE001
+        log(f"Foto vieja: no se pudo cargar: {exc!r}")
+        return None
+
+
+OLD = _load_old()
+
+
 def clean_bg(new: dict, old: dict) -> dict:
     """Ajustes de fondo válidos (lo que no venga o venga raro se queda como estaba)."""
     import ecphotofix_background as bgmod
@@ -376,8 +394,8 @@ def set_options(image_id: str, kind: str | None, scale: int | None, strength: in
             return item
         if item["status"] in ("queued", "working"):
             raise engine.EngineError("Espera a que termine de mejorarse.")
-        if kind == "person" and FACES is None:
-            kind = None  # sin los modelos de caras no hay «Persona»
+        if (kind == "person" and FACES is None) or (kind == "old" and OLD is None):
+            kind = None  # sin sus modelos, ese tipo no existe
         same_base = {kind or item["kind"], item["kind"]} <= {"photo", "person"} and scale in (None, item["scale"])
         if not same_base:
             item["base"] = None  # cambió algo que necesita volver a pasar por Real-ESRGAN
@@ -465,10 +483,10 @@ def _worker() -> None:
         try:
             assert EXE is not None
             start = start_attempt()
-            if FACES is not None and kind == "person":
+            if FACES is not None and kind in ("person", "old"):
                 FACES.set_cpu_only(faces_cpu_wanted())
-            result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind == "person" else None, base=base,
-                                    start=start)
+            result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind in ("person", "old") else None,
+                                    base=base, start=start, old=OLD if kind == "old" else None)
             if job.attempt_used > start and CONFIG.get("device") == "auto":
                 # 1.2.1: esta tarjeta necesitó un intento más seguro: las siguientes imágenes empiezan ahí (sin tirar trabajo)
                 CONFIG["gpu_attempt"] = job.attempt_used
@@ -703,7 +721,7 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             images = [public_image(IMAGES[i]) for i in ORDER if i in IMAGES]
         return {"version": APP_VERSION, "images": images, "cfg": CONFIG, "engine": EXE is not None, "busy": busy(),
-                "faces_model": FACES is not None, "bg_ai": BG_AI is not None,
+                "faces_model": FACES is not None, "bg_ai": BG_AI is not None, "old_model": OLD is not None,
                 "pictures": str(pictures_folder()), "update": UPDATER.public()}
 
     # ---------- GET ----------
@@ -739,7 +757,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
         elif path == "/api/info":
             self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None,
-                            "faces": FACES is not None, "bg_ai": BG_AI is not None, "exts": list(engine.INPUT_EXTS)})
+                            "faces": FACES is not None, "bg_ai": BG_AI is not None, "old": OLD is not None,
+                            "exts": list(engine.INPUT_EXTS)})
         elif path == "/api/state":
             LAST_PING = time.time()
             self.send_json(self.state())

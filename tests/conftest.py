@@ -24,6 +24,30 @@ def _fake_env(tmp: Path) -> None:
     os.environ["FAKE_LOG"] = str(tmp / "fake.log")
     os.environ["ECPF_CPU_MODELS"] = str(_fake_cpu_models(tmp / "models-cpu"))
     os.environ["ECPF_BG_MODEL"] = str(make_fake_bg_model(tmp / "isnet-falso.onnx"))
+    os.environ["ECPF_OLD_MODELS"] = str(make_fake_old_models(tmp / "models-vieja"))
+
+
+def make_fake_old_models(folder: Path) -> Path:
+    """«Foto vieja» sustituta: el detector marca como rayón lo muy blanco (> 0.8 en −1…1); LaMa rellena con gris 128."""
+    import numpy as np
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    folder.mkdir(parents=True, exist_ok=True)
+    x = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 1, "h", "w"])
+    y = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 1, "h", "w"])
+    thr = numpy_helper.from_array(np.array(0.8, np.float32), "thr")
+    nodes = [helper.make_node("Greater", ["input", "thr"], ["g"]), helper.make_node("Cast", ["g"], ["output"], to=TensorProto.FLOAT)]
+    g = helper.make_graph(nodes, "detector_falso", [x], [y], initializer=[thr])
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(folder / "scratch-detector-fp16.onnx"))
+    im = helper.make_tensor_value_info("image", TensorProto.FLOAT, ["batch", 3, 512, 512])
+    mk = helper.make_tensor_value_info("mask", TensorProto.FLOAT, ["batch", 1, 512, 512])
+    out = helper.make_tensor_value_info("output", TensorProto.FLOAT, ["batch", 3, 512, 512])
+    nodes = [helper.make_node("Shape", ["image"], ["shp"]),
+             helper.make_node("ConstantOfShape", ["shp"], ["output"], value=numpy_helper.from_array(np.array([128.0], np.float32), "v"))]
+    g = helper.make_graph(nodes, "lama_falso", [im, mk], [out])
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), str(folder / "lama-512.onnx"))
+    return folder
 
 
 def make_fake_bg_model(path: Path) -> Path:

@@ -88,6 +88,19 @@ Apache License 2.0. En formato ONNX tal como lo publica rembg (Daniel Gatis, MIT
 https://github.com/danielgatis/rembg
 
 ======================================================================
+Detector de rayones — «Bringing Old Photos Back to Life» (Microsoft) — bin\models-vieja\scratch-detector-fp16.onnx
+https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life
+======================================================================
+MIT License. Copyright (c) Microsoft Corporation. Texto completo en LICENSE-MICROSOFT-OLD-PHOTOS.txt.
+Convertido a ONNX (media precisión) desde los pesos oficiales, sin cambiar la red.
+
+======================================================================
+LaMa (Samsung AI Center) — bin\models-vieja\lama-512.onnx
+https://github.com/advimman/lama
+======================================================================
+Apache License 2.0. En formato ONNX de Carve (https://huggingface.co/Carve/LaMa-ONNX, Apache-2.0).
+
+======================================================================
 Otros / Others
 ======================================================================
 - vcomp140.dll: Microsoft Visual C++ Redistributable (OpenMP), redistribuible.

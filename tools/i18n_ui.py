@@ -81,9 +81,16 @@ T = {
 '↻ Intentar de nuevo': ('↻ Try again', '↻ Tentar de novo'),
 '✨ Mejorar': ('✨ Enhance', '✨ Melhorar'),
 # ---- herramientas ----
-'¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí. 🙂 Persona también rehace las caras.':
-    ('What is it? EC-PhotoFix guesses by itself; if it got it wrong, change it here. 🙂 Person also restores faces.',
-     'O que é? O EC-PhotoFix adivinha sozinho; se errou, mude aqui. 🙂 Pessoa também refaz os rostos.'),
+'¿Qué es? EC-PhotoFix lo adivina solo; si se equivocó, cámbialo aquí. 🙂 Persona también rehace las caras. 🕰️ Vieja quita rayones y polvo y recupera el color.':
+    ('What is it? EC-PhotoFix guesses by itself; if it got it wrong, change it here. 🙂 Person also restores faces. 🕰️ Old removes scratches and dust and recovers the color.',
+     'O que é? O EC-PhotoFix adivinha sozinho; se errou, mude aqui. 🙂 Pessoa também refaz os rostos. 🕰️ Antiga tira riscos e poeira e recupera a cor.'),
+'🕰️ Vieja': ('🕰️ Old', '🕰️ Antiga'),
+'🕰️ Quitando rayones y polvo… {0}%': ('🕰️ Removing scratches and dust… {0}%', '🕰️ Tirando riscos e poeira… {0}%'),
+'✓ Lista en {0} s · 🕰️ sin rayones ni polvo': ('✓ Done in {0} s · 🕰️ no scratches or dust', '✓ Pronta em {0} s · 🕰️ sem riscos nem poeira'),
+'🙂 caras rehechas: {0}': ('🙂 faces restored: {0}', '🙂 rostos refeitos: {0}'),
+'🕰️ Foto vieja: quita rayones y polvo, recupera el color y rehace las caras. Presiona ✨ Mejorar.':
+    ('🕰️ Old photo: removes scratches and dust, recovers the color and restores faces. Press ✨ Enhance.',
+     '🕰️ Foto antiga: tira riscos e poeira, recupera a cor e refaz os rostos. Aperte ✨ Melhorar.'),
 '🙂 Persona': ('🙂 Person', '🙂 Pessoa'),
 '✓ Lista en {0} s · 🙂 caras rehechas: {1}. ¿No se parece (por ejemplo, en una pintura)? Elige 📷 Foto.':
     ("✓ Done in {0} s · 🙂 faces restored: {1}. Doesn't look like them (for example, in a painting)? Choose 📷 Photo.",

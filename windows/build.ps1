@@ -42,6 +42,7 @@ Invoke-Checked 'python' @(
   '--hidden-import', 'ecphotofix_update',
   '--hidden-import', 'ecphotofix_faces',
   '--hidden-import', 'ecphotofix_background',
+  '--hidden-import', 'ecphotofix_oldphoto',
   '--collect-all', 'pillow_heif',
   '--collect-all', 'onnxruntime',
   '--exclude-module', 'tkinter',
@@ -114,6 +115,22 @@ Invoke-WebRequest -Uri 'https://github.com/cesarmugica/EC-PhotoFix/releases/down
 $h = (Get-FileHash $bgDest -Algorithm SHA256).Hash
 if ($h -ne '60920E99C45464F2BA57BEE2AD08C919A52BBF852739E96947FBB4358C0D964A') { throw "La huella de ISNet no coincide ($h)." }
 
+# --- Foto vieja (1.6.0): detector de rayones (Microsoft, MIT) y LaMa (Apache-2.0), Release modelos-vieja-2 ---
+$oldRelease = 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-vieja-2'
+$oldModels = @{
+  'scratch-detector-fp16.onnx' = 'F2882359C91E634B48D2987A9E6BD630A06D3CCC1140D1A4B823B7C0A8DB09D7'
+  'lama-512.onnx'              = '1FAEF5301D78DB7DDA502FE59966957EC4B79DD64E16F03ED96913C7A4EB68D6'
+}
+$oldDir = Join-Path $bin 'models-vieja'
+New-Item -ItemType Directory -Force -Path $oldDir | Out-Null
+foreach ($name in $oldModels.Keys) {
+  $dest = Join-Path $oldDir $name
+  Invoke-WebRequest -Uri "$oldRelease/$name" -OutFile $dest
+  $h = (Get-FileHash $dest -Algorithm SHA256).Hash
+  if ($h -ne $oldModels[$name]) { throw "La huella de $name no coincide ($h)." }
+}
+Invoke-WebRequest -Uri "$oldRelease/LICENSE-MICROSOFT-OLD-PHOTOS.txt" -OutFile (Join-Path $appDir 'LICENSE-MICROSOFT-OLD-PHOTOS.txt')
+
 # Que el respaldo con el procesador funcione de verdad en Windows: agrandar una imagen chiquita con onnxruntime
 Invoke-Checked 'python' @('-c', "import onnxruntime as o, numpy as n, sys; s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); y = s.run(None, {'input': n.random.rand(1, 3, 40, 52).astype('float32')})[0]; assert y.shape == (1, 3, 160, 208), y.shape; print('Respaldo con el procesador: OK', y.shape)", (Join-Path $cpuDir 'realesr-general-x4v3.onnx'))
 # Que el modelo de caras abra con onnxruntime de este programa (en el procesador; DirectML necesita tarjeta)
@@ -135,9 +152,9 @@ try {
   $ok = $false
   for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
     Start-Sleep -Seconds 1
-    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine -and $r.faces -and $r.bg_ai } catch {}
+    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine -and $r.faces -and $r.bg_ai -and $r.old } catch {}
   }
-  if (-not $ok) { throw 'ecphotofix.exe no arrancó, o no encontró a Real-ESRGAN, los modelos de caras o el de fondos.' }
+  if (-not $ok) { throw 'ecphotofix.exe no arrancó, o no encontró a Real-ESRGAN o algún modelo (caras, fondos, foto vieja).' }
   Write-Host "ecphotofix.exe contesta (versión $version), encuentra a Real-ESRGAN y carga los modelos de caras"
 } finally {
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue

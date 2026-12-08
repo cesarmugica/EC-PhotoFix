@@ -30,7 +30,7 @@ IS_WINDOWS = os.name == "nt"
 Image.MAX_IMAGE_PIXELS = 200_000_000  # bastante para 8192×8192 con margen, sin abrir «bombas» de imagen
 
 # Tipos de imagen (lo que ve la persona) → modelo de Real-ESRGAN
-KINDS = ("photo", "person", "art")  # 1.2.0: «person» = foto + caras rehechas con GFPGAN
+KINDS = ("photo", "person", "old", "art")  # 1.2.0 «person» = foto + caras; 1.6.0 «old» = foto vieja (rayones, color, caras)
 MODEL_PHOTO = "realesrgan-x4plus"            # fotos (también quita los «cuadritos» de los JPG de WhatsApp)
 MODEL_ART = "realesrgan-x4plus-anime"         # logos y dibujos: orillas limpias, colores parejos
 MODEL_ART_X2 = "realesr-animevideov3-x2"      # dibujos a x2 directo (más rápido, sin pasar por x4)
@@ -329,7 +329,7 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
 # Mejorar una imagen completa
 # ---------------------------------------------------------------------------
 def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, log: Callable[[str], None],
-            faces=None, base: Path | None = None, start: int = 0) -> Path:
+            faces=None, base: Path | None = None, start: int = 0, old=None) -> Path:
     """Mejora «src» y deja el resultado en «work/resultado.png». Regresa esa ruta.
 
     También deja «work/base.png» (lo de Real-ESRGAN, sin caras rehechas): si luego solo se cambia entre
@@ -350,7 +350,17 @@ def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, l
         return _finish(out, im, work, kind, job, log, faces)
     alpha = im.getchannel("A") if has_real_alpha(im) else None
     rgb_in = work / "entrada.png"
-    im.convert("RGB").save(rgb_in, optimize=False, compress_level=1)
+    rgb = im.convert("RGB")
+    if kind == "old" and old is not None:
+        # 1.6.0: primero quitar rayones/polvo y recuperar el color (a su tamaño original); luego se agranda eso
+        job.stage, job.percent = "old", 0.0
+        try:
+            rgb, _damage = old.restore(rgb, lambda p: setattr(job, "percent", p * 100))
+            im = rgb if alpha is None else Image.merge("RGBA", (*rgb.split(), alpha))
+        except Exception as exc:  # noqa: BLE001 — si falla, se sigue como foto normal
+            log(f"Foto vieja: no se pudo restaurar: {exc!r}")
+        job.stage = "enhance"
+    rgb.save(rgb_in, optimize=False, compress_level=1)
     model, model_scale = plan(kind, scale)
     raw_out = work / "salida-modelo.png"
     job.stage = "enhance"
@@ -372,12 +382,13 @@ def enhance(exe: Path, src: Path, work: Path, kind: str, scale: int, job: Job, l
 
 def _finish(out: Image.Image, im: Image.Image, work: Path, kind: str, job: Job, log: Callable[[str], None], faces) -> Path:
     """Caras (si es «person») y guardar el resultado."""
-    if kind == "person" and faces is not None:
+    if kind in ("person", "old") and faces is not None:
         job.stage, job.percent = "faces", 0.0
         alpha = out.getchannel("A") if out.mode == "RGBA" else None
         rgb = out.convert("RGB")
         try:
-            job.faces = faces.enhance(im.convert("RGB"), rgb, lambda p: setattr(job, "percent", p * 100))
+            weight = FACE_WEIGHT.get(kind, 1.0)
+            job.faces = faces.enhance(im.convert("RGB"), rgb, lambda p: setattr(job, "percent", p * 100), weight=weight)
         except Exception as exc:  # noqa: BLE001 — si las caras fallan, se entrega lo de Real-ESRGAN
             log(f"Caras: no se pudieron rehacer: {exc!r}")
             job.faces = -1
@@ -406,7 +417,9 @@ def unique_path(folder: Path, stem: str, ext: str) -> Path:
     return target
 
 
-DEFAULT_STRENGTH = {"photo": 75, "person": 85, "art": 100}
+DEFAULT_STRENGTH = {"photo": 75, "person": 85, "old": 90, "art": 100}
+# 1.6.0: en fotos viejas la cara rehecha se mezcla con la original (si no, GFPGAN puede «inventar» a otra persona)
+FACE_WEIGHT = {"person": 1.0, "old": 0.55}
 
 
 def blend_strength(result: Image.Image, original: Path | None, strength: int) -> Image.Image:

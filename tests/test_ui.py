@@ -90,7 +90,7 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     page.wait_for_selector("#tagAfter:not([hidden])", timeout=15000)
     assert page.inner_text(".item.sel .st") == "✓ Mejorada"
     assert page.locator("#kindSeg button.on").inner_text() == "🙂 Persona"  # el detector de prueba siempre ve una cara
-    assert page.locator("#kindSeg button:visible").count() == 3
+    assert page.locator("#kindSeg button:visible").count() == 4
     assert "caras rehechas: 1" in page.inner_text("#msg")
     assert "primary" in page.get_attribute("#saveBtn", "class") and "primary" not in page.get_attribute("#enhanceBtn", "class")
     assert page.inner_text(".item >> nth=1 >> .st") == "Por mejorar"  # la otra sigue esperando
@@ -228,3 +228,5 @@ def test_ventana_angosta(page):
         for sel in ("#saveBtn", "#enhanceBtn", "#openBtn", "#moreBtn", "#bgBtn", "#langBtn", "#strengthBox", "#kindSeg"):
             box = page.locator(sel).bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"
+        for b in page.locator("#kindSeg button:visible").all():  # ningún tipo se parte en dos renglones
+            assert b.bounding_box()["height"] < 44, f"un tipo se parte en {width}px"
