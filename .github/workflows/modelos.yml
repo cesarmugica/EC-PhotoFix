@@ -2,6 +2,7 @@
 # y NO «latest» (no estorba la descarga ni el actualizador). Se corre a mano: pestaña Actions → «Modelos» → Run workflow.
 #  - convert_faces.py      → modelos-caras-<n>  (GFPGAN 1.4 y RetinaFace)
 #  - convert_upscalers.py  → modelos-cpu-<n>    (Real-ESRGAN compactos para el respaldo con el procesador)
+#  - fetch_background.py   → modelos-fondo-<n>  (ISNet para quitar fondos complicados, copia verificada)
 name: Modelos
 
 on:
@@ -14,7 +15,7 @@ on:
         description: 'Qué convertir'
         default: 'convert_faces.py'
         type: choice
-        options: ['convert_faces.py', 'convert_upscalers.py']
+        options: ['convert_faces.py', 'convert_upscalers.py', 'fetch_background.py']
 
 permissions:
   contents: write
