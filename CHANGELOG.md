@@ -1,5 +1,15 @@
 # Cambios de EC-PhotoFix
 
+## 1.7.0
+
+- 🩹 **Retocar a mano.** Para los detalles que la mejora automática no alcanza (una motita, un rayón que quedó, algo que estorba). Primero presiona **✨ Mejorar** y luego **🩹 Retocar**:
+  - **🩹 Corrector**: pinta encima de lo que quieres quitar y la IA lo rellena con lo que hay alrededor.
+  - **🎯 Clonador**: **Alt + clic** donde está lo bueno y luego pinta donde lo quieres pegar.
+  - **Tamaño** del pincel con la barrita o con las teclas **[** y **]**. La rueda acerca y el botón derecho te mueve.
+  - **↶ Deshacer** (o **Ctrl + Z**) quita el último toque. **✓ Listo** regresa a la vista de antes y después.
+- Los retoques se conservan al mover la **Intensidad** y al guardar. Tu original nunca se toca.
+- Si vuelves a mejorar o cambias el tipo o la escala, la app te avisa antes, porque eso empieza de nuevo y los retoques se pierden.
+
 ## 1.6.0
 
 - 🕰️ **Nuevo tipo «Vieja» para fotos viejas.** Lo eliges, presionas **✨ Mejorar** y EC-PhotoFix hace todo solo:

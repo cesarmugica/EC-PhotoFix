@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -316,7 +316,7 @@ def public_image(item: dict) -> dict:
     job = JOBS.get(item["id"])
     keys = ("id", "name", "width", "height", "kind", "auto_kind", "scale", "auto_scale", "scales", "status", "error",
             "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength", "faces", "faces_found",
-            "bg", "bg_state", "bg_used", "bg_error", "bg_version")
+            "bg", "bg_state", "bg_used", "bg_error", "bg_version", "retouches")
     out = {k: item.get(k) for k in keys}
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
@@ -373,7 +373,8 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
             "result": None, "saved_path": "", "saved_folder": "", "seconds": 0, "device": "", "version": 0,
             "faces_found": faces_found, "faces": 0, "base": None,
             "bg": dict(BG_DEFAULT), "bg_state": "", "bg_used": "", "bg_error": "", "bg_version": 0,
-            "bg_mask": None, "bg_old": None, "bg_preview": None}
+            "bg_mask": None, "bg_old": None, "bg_preview": None,
+            "view_edit": str(view), "history": [], "retouches": 0}
     with LOCK:
         IMAGES[image_id] = item
         ORDER.append(image_id)
@@ -495,6 +496,8 @@ def _worker() -> None:
             with LOCK:
                 if image_id in IMAGES:
                     new_base = work / "base.png"
+                    # resultado nuevo: los retoques de antes ya no aplican
+                    item.update(view_edit=str(item["view"]), history=[], retouches=0)
                     item.update(status="done", result=result, seconds=round(time.time() - started, 1),
                                 device=job.device or item.get("device", ""), faces=job.faces,
                                 base=str(new_base) if new_base.is_file() else (str(base) if base else None),
@@ -521,7 +524,7 @@ def save(ids: list[str], fmt: str) -> list[dict]:
             if not item or not item.get("result"):
                 continue
             result, original, name = item["result"], item["original"], item["name"]
-            view, strength = item["view"], item.get("strength", 100)
+            view, strength = Path(item.get("view_edit") or item["view"]), item.get("strength", 100)
             background = None
             if item["bg"]["mode"] == "remove":
                 if item["bg_state"] != "ready":
@@ -544,6 +547,62 @@ def save(ids: list[str], fmt: str) -> list[dict]:
         log(f"Guardada: {saved}")
         out.append({"id": image_id, "path": str(saved)})
     return out
+
+
+RETOUCH_LOCK = threading.Lock()
+MAX_HISTORY = 30
+
+
+def retouch(image_id: str, tool, points, radius, offset) -> None:
+    """1.7.0: 🩹 Corrector / 🎯 Clonador sobre la imagen mejorada y sobre la copia para la Intensidad."""
+    import ecphotofix_retouch as rt
+
+    if tool not in ("heal", "clone"):
+        raise ValueError("herramienta inválida")
+    pts, r = rt.clean_stroke(points, radius)
+    if tool == "clone":
+        if not (isinstance(offset, (list, tuple)) and len(offset) == 2):
+            raise engine.EngineError("Primero marca de dónde copiar: Alt + clic.")
+        offset = (max(-1.0, min(1.0, float(offset[0]))), max(-1.0, min(1.0, float(offset[1]))))
+    with RETOUCH_LOCK:
+        with LOCK:
+            item = IMAGES.get(image_id)
+            if not item or not item.get("result"):
+                raise engine.EngineError("Primero presiona ✨ Mejorar.")
+            if item["status"] in ("queued", "working"):
+                raise engine.EngineError("Espera a que termine de mejorarse.")
+            result, base = Path(item["result"]), Path(item.get("view_edit") or item["view"])
+            n = len(item["history"]) + item["retouches"] + 1
+        out_dir = WORK / image_id / f"retoque{n}-{time.time_ns() // 1_000_000}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        new_files = []
+        for src, name in ((result, "resultado.png"), (base, "base.png")):
+            with Image.open(src) as im:
+                im.load()
+                edited = rt.heal(im, pts, r, OLD) if tool == "heal" else rt.clone(im, pts, r, offset)
+            edited.save(out_dir / name, compress_level=1)
+            new_files.append(out_dir / name)
+        with LOCK:
+            if image_id not in IMAGES:
+                return
+            item["history"] = (item["history"] + [(item["result"], item.get("view_edit"))])[-MAX_HISTORY:]
+            item.update(result=new_files[0], view_edit=str(new_files[1]), retouches=item["retouches"] + 1,
+                        version=item["version"] + 1)
+            if item["status"] == "saved":
+                item["status"] = "done"
+    log(f"Retoque ({tool}) en {item['name']}")
+
+
+def undo(image_id: str) -> None:
+    with RETOUCH_LOCK, LOCK:
+        item = IMAGES.get(image_id)
+        if not item or not item["history"]:
+            return
+        result, view_edit = item["history"].pop()
+        item.update(result=Path(result), view_edit=view_edit, retouches=max(0, item["retouches"] - 1),
+                    version=item["version"] + 1)
+        if item["status"] == "saved":
+            item["status"] = "done"
 
 
 def open_folder(path: Path) -> None:
@@ -648,7 +707,7 @@ def _close_stale_instances() -> int:
 # Servidor
 # ---------------------------------------------------------------------------
 LAST_PING = time.time()
-IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb|mask)")
+IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb|mask|base)")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -747,7 +806,8 @@ class Handler(BaseHTTPRequestHandler):
                 target = None
                 if item:
                     target = {"original": item["view"], "thumb": item["view"].parent / "mini.png",
-                              "result": item.get("result"), "mask": item.get("bg_preview")}[m.group(2)]
+                              "result": item.get("result"), "mask": item.get("bg_preview"),
+                              "base": item.get("view_edit")}[m.group(2)]
             if target and Path(target).is_file():
                 self.send_file(Path(target))
             else:
@@ -811,6 +871,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "queued": enqueue(ids, again=body.get("again") is True)})
             elif path == "/api/cancel":
                 cancel(str(body.get("id")))
+                self.send_json({"ok": True})
+            elif path == "/api/retouch":
+                retouch(str(body.get("id")), body.get("tool"), body.get("points"), body.get("radius"), body.get("offset"))
+                self.send_json({"ok": True})
+            elif path == "/api/undo":
+                undo(str(body.get("id")))
                 self.send_json({"ok": True})
             elif path == "/api/remove":
                 for image_id in [str(x) for x in body.get("ids") or []]:

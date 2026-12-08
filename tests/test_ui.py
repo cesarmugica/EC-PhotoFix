@@ -230,3 +230,56 @@ def test_ventana_angosta(page):
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"
         for b in page.locator("#kindSeg button:visible").all():  # ningún tipo se parte en dos renglones
             assert b.bounding_box()["height"] < 44, f"un tipo se parte en {width}px"
+
+
+def test_retoque_a_mano(page, tmp_path):
+    """1.7.0: 🩹 Corrector y 🎯 Clonador sobre la imagen ya mejorada; ↶ Deshacer; diálogos propios."""
+    from test_retouch import spotted
+
+    spotted().save(tmp_path / "motita.png")
+    n = page.locator(".item").count()
+    page.evaluate(DROP_JS, [[["motita.png", b64(tmp_path / "motita.png"), "image/png"]]])
+    page.wait_for_function(f"document.querySelectorAll('.item').length === {n + 1}")
+    page.locator(".item", has_text="motita").click()
+    assert page.is_disabled("#retouchBtn")             # antes de mejorar no se puede
+    page.click("#enhanceBtn")
+    page.wait_for_selector(".item.sel .st.ok", timeout=15000)
+    assert page.is_enabled("#retouchBtn")
+    page.click("#retouchBtn")
+    page.wait_for_selector("#rbar:not([hidden])")
+    assert page.is_hidden("#tagBefore")                # en modo retoque se ve solo la mejorada
+    box = page.locator("#cv").bounding_box()
+    # dónde quedó la motita en pantalla: (100, 100) de 400×300
+    x, y = page.evaluate("window.__ecpfToScreen(0.25, 1/3)")
+    assert box["x"] < x < box["x"] + box["width"]
+    v = page.evaluate("fetch('/api/state').then(r => r.json()).then(s => s.images.find(i => i.name.includes('motita')).version)")
+    page.mouse.move(x, y)
+    page.screenshot(path=str(SHOTS / "11-retoque-pincel.png"))
+    page.mouse.down()
+    page.mouse.move(x + 8, y, steps=4)
+    page.mouse.up()
+    page.wait_for_function(
+        f"fetch('/api/state').then(r => r.json()).then(s => s.images.find(i => i.name.includes('motita')).version > {v})", timeout=15000)
+    page.wait_for_function("!document.querySelector('#rundo').disabled", timeout=15000)
+    # 🎯 Clonador sin origen: avisa que primero Alt+clic
+    page.click("#rtool [data-tool='clone']")
+    assert "Alt" in page.inner_text("#rhint")
+    page.keyboard.down("Alt")
+    page.mouse.click(x - 60, y)
+    page.keyboard.up("Alt")
+    page.mouse.move(x + 40, y + 20)
+    page.screenshot(path=str(SHOTS / "12-clonador.png"))
+    page.click("#rundo")
+    page.wait_for_function("document.querySelector('#rundo').disabled", timeout=15000)
+    # salir y volver a mejorar pide confirmación con diálogo propio (hay retoques)
+    page.click("#rtool [data-tool='heal']")
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 5, y, steps=2); page.mouse.up()
+    page.wait_for_function("!document.querySelector('#rundo').disabled", timeout=15000)
+    page.click("#rdone")
+    page.wait_for_selector("#rbar", state="hidden")
+    page.click("#enhanceBtn")
+    page.wait_for_selector("#askBox:not([hidden])")
+    page.screenshot(path=str(SHOTS / "13-aviso-retoques.png"))
+    page.click("#askNo")          # «Cancelar»: no se pierde nada
+    page.wait_for_selector("#askBox", state="hidden")
+    assert page.inner_text(".item.sel .st") == "✓ Mejorada"

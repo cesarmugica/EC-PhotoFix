@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from test_engine import make_logo, make_photo
@@ -312,3 +313,45 @@ def test_quitar_fondo(server, tmp_path):
     saved = Path(call("/api/save", {"ids": [image_id], "format": "png"})[1]["saved"][0]["path"])
     with Image.open(saved) as out:
         assert out.getpixel((10, 10))[:3][0] > 200  # se conservó el fondo original (claro)
+
+
+def test_retocar_deshacer_y_guardar(server, tmp_path):
+    """1.7.0: el retoque cambia la mejorada y la copia para la Intensidad; ↶ Deshacer; al guardar no «regresa» la motita."""
+    from PIL import Image
+
+    from test_retouch import spotted
+
+    spotted().save(tmp_path / "piel.png")
+    image_id = upload(tmp_path / "piel.png")[1]["id"]
+    assert call("/api/retouch", {"id": image_id, "tool": "heal", "points": [[0.25, 1 / 3]], "radius": 0.03})[0] == 400  # sin mejorar
+    call("/api/enhance", {"ids": [image_id]})
+    wait_done(image_id)
+    v0 = im_state(image_id)["version"]
+    from io import BytesIO
+    before = np.asarray(Image.open(BytesIO(call(f"/img/{image_id}/result")[1])).convert("RGB"))
+    k = before.shape[1] // 400                       # cuánto se agrandó
+    assert before[100 * k, 100 * k].max() < 60       # la motita sigue ahí antes de retocar
+    st, r = call("/api/retouch", {"id": image_id, "tool": "clone", "points": [[0.25, 1 / 3]], "radius": 0.03})
+    assert st == 400 and "Alt" in r["error"]   # clonador sin origen
+    assert call("/api/retouch", {"id": image_id, "tool": "heal", "points": [[0.25, 1 / 3]], "radius": 0.03})[0] == 200
+    im = im_state(image_id)
+    assert im["retouches"] == 1 and im["version"] == v0 + 1
+    st, res = call(f"/img/{image_id}/result")
+    st2, base = call(f"/img/{image_id}/base")
+    from io import BytesIO
+    r_img, b_img = Image.open(BytesIO(res)).convert("RGB"), Image.open(BytesIO(base)).convert("RGB")
+    assert np.asarray(r_img)[100 * k, 100 * k].min() > 60   # donde estaba la motita: ya no es oscuro
+    assert np.asarray(b_img)[100, 100].min() > 60   # también en la copia para mezclar
+    call("/api/set", {"id": image_id, "strength": 30})
+    saved = Path(call("/api/save", {"ids": [image_id]})[1]["saved"][0]["path"])
+    with Image.open(saved) as out:
+        assert np.asarray(out.convert("RGB"))[100 * k, 100 * k].min() > 60   # la motita (oscura) no regresa con la Intensidad baja
+    call("/api/undo", {"id": image_id})
+    im = im_state(image_id)
+    assert im["retouches"] == 0 and im["version"] == v0 + 2
+    st, res = call(f"/img/{image_id}/result")
+    assert np.asarray(Image.open(BytesIO(res)).convert("RGB"))[100 * k, 100 * k].max() < 60   # regresó la motita
+    # volver a mejorar borra los retoques
+    call("/api/retouch", {"id": image_id, "tool": "heal", "points": [[0.25, 1 / 3]], "radius": 0.03})
+    call("/api/enhance", {"ids": [image_id], "again": True})
+    assert wait_done(image_id)["retouches"] == 0

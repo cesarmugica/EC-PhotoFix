@@ -43,6 +43,7 @@ Invoke-Checked 'python' @(
   '--hidden-import', 'ecphotofix_faces',
   '--hidden-import', 'ecphotofix_background',
   '--hidden-import', 'ecphotofix_oldphoto',
+  '--hidden-import', 'ecphotofix_retouch',
   '--collect-all', 'pillow_heif',
   '--collect-all', 'onnxruntime',
   '--exclude-module', 'tkinter',
