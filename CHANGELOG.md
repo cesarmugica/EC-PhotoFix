@@ -1,5 +1,14 @@
 # Cambios de EC-PhotoFix
 
+## 3.8.1
+
+- 🎮 **Nueva opción en ⚙ Más control: «Usar preferentemente la tarjeta de video».** Viene **apagada**, porque así funciona bien en cualquier PC, hasta en laptops sencillas. Enciéndela solo si tu equipo tiene **tarjeta de video dedicada** (NVIDIA o AMD):
+  - Manda también a la tarjeta el **fondo con IA**, las **fotos viejas** (rayones y relleno) y el **🩹 Corrector**.
+  - Antes de usarla, la app hace una prueba chiquita: si la tarjeta da resultados distintos a los del procesador, se queda en el procesador y no se echa a perder nada.
+  - Con «Usar: Procesador» no aplica: todo va en el procesador.
+- ↺ **Restablecer ajustes**, también en ⚙ Más control: regresa el formato a PNG, «Usar» a Automático y apaga la tarjeta preferente. **No** cambia el idioma ni lo que la app ya aprendió de tu PC, y no toca tus imágenes.
+- Salto de versión a la **3.8.1** por todo lo que ha crecido: caras, fondo con IA, fotos viejas, retoque a mano y tarjeta de video.
+
 ## 1.7.0
 
 - 🩹 **Retocar a mano.** Para los detalles que la mejora automática no alcanza (una motita, un rayón que quedó, algo que estorba). Primero presiona **✨ Mejorar** y luego **🩹 Retocar**:

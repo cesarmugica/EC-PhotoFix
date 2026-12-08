@@ -232,4 +232,15 @@ T = {
 'No se pudo buscar actualización (¿sin internet?).': ('Could not check for updates (no internet?).', 'Não deu para procurar atualização (sem internet?).'),
 'El instalador se bajó dañado (no coincide su huella). Vuelve a intentar.': ('The installer downloaded damaged (checksum mismatch). Try again.',
                                                                              'O instalador baixou danificado (a impressão digital não bate). Tente de novo.'),
+# ---- 3.8.1: tarjeta preferente y restablecer ----
+'Usar preferentemente la tarjeta de video': ('Prefer the graphics card', 'Usar de preferência a placa de vídeo'),
+'Recomendado solo para equipos con tarjeta de video dedicada (NVIDIA o AMD). Manda también a la tarjeta el fondo con IA, las fotos viejas y el 🩹 Corrector. Si la tarjeta da resultados distintos, se queda en el procesador.': ('Recommended only for PCs with a dedicated graphics card (NVIDIA or AMD). It also sends AI background removal, old photos and the 🩹 Heal brush to the card. If the card gives different results, it stays on the processor.', 'Recomendado só para computadores com placa de vídeo dedicada (NVIDIA ou AMD). Também manda para a placa o fundo com IA, as fotos antigas e o 🩹 Corretor. Se a placa der resultados diferentes, fica no processador.'),
+'Con «Procesador» todo se hace en el procesador.': ('With “Processor” everything runs on the processor.', 'Com «Processador» tudo é feito no processador.'),
+'↺ Restablecer ajustes': ('↺ Reset settings', '↺ Restaurar ajustes'),
+'↺ Restablecer': ('↺ Reset', '↺ Restaurar'),
+'¿Restablecer los ajustes?': ('Reset the settings?', 'Restaurar os ajustes?'),
+'Regresan a como vienen: formato PNG, «Usar» en Automático y la tarjeta de video preferente apagada (así funciona bien en cualquier PC).': ('They go back to the defaults: PNG format, “Use” on Automatic and “Prefer the graphics card” off (this works well on any PC).', 'Voltam ao padrão: formato PNG, «Usar» em Automático e a placa de vídeo preferencial desligada (assim funciona bem em qualquer PC).'),
+'NO cambian: el idioma, lo que la app ya aprendió de tu PC, tus imágenes de la lista ni las que ya guardaste.': ('NOT changed: the language, what the app has already learned about your PC, the images in your list or the ones you already saved.', 'NÃO mudam: o idioma, o que o app já aprendeu do seu PC, as imagens da lista nem as que você já salvou.'),
+'Fondo (IA)': ('Background (AI)', 'Fundo (IA)'),
+'Relleno (LaMa)': ('Fill (LaMa)', 'Preenchimento (LaMa)'),
 }

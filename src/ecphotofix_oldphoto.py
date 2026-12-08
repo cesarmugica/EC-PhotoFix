@@ -34,19 +34,37 @@ def find_models(*folders: Path) -> tuple[Path | None, Path | None]:
     return None, None
 
 
-def _session(path: Path):
-    import onnxruntime as ort
+def _probe_detector(sess):
+    import ecphotofix_gpu as G
 
-    opts = ort.SessionOptions()
-    opts.log_severity_level = 3
-    return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+    return {sess.get_inputs()[0].name: (G.pattern(256, 256, 1) - 0.5) / 0.5}
+
+
+def _probe_lama(sess):
+    import ecphotofix_gpu as G
+
+    names = [i.name for i in sess.get_inputs()]
+    m = np.zeros((1, 1, TILE, TILE), np.float32)
+    m[..., TILE // 3: TILE // 2, TILE // 5: 4 * TILE // 5] = 1   # una «grieta» a rellenar
+    return {names[0]: G.pattern(TILE, TILE), names[1]: m}
 
 
 class OldPhotoRestorer:
     def __init__(self, detector: Path | None, lama: Path | None, log: Callable[[str], None]) -> None:
         self.detector_path, self.lama_path, self.log = detector, lama, log
         self._det = self._lama = None
+        self.gpu = False   # 3.8.1: «Usar preferentemente la tarjeta de video»
         self.lock = threading.Lock()
+
+    def set_gpu(self, flag: bool) -> None:
+        with self.lock:
+            if flag != self.gpu:
+                self.gpu, self._det, self._lama = flag, None, None
+
+    def _session(self, path: Path, probe, name: str):
+        import ecphotofix_gpu as G
+
+        return G.session(path, self.gpu, probe, self.log, name)[0]
 
     # ---------- 1. encontrar ----------
     def detect(self, img: Image.Image) -> Image.Image:
@@ -56,11 +74,12 @@ class OldPhotoRestorer:
         found = np.zeros((h, w), bool)
         if self.detector_path is not None:
             if self._det is None:
-                self._det = _session(self.detector_path)
+                self._det = self._session(self.detector_path, _probe_detector, "Rayones")
+            det = self._det   # aunque cambien la opción a media foto, esta sigue con la misma sesión
             k = 256 / min(w, h)  # como los autores: 256 px del lado corto, múltiplos de 16
             sw, sh = max(16, round(w * k / 16) * 16), max(16, round(h * k / 16) * 16)
             x = (np.asarray(gray.resize((sw, sh), Image.Resampling.BILINEAR), np.float32) / 255.0 - 0.5) / 0.5
-            p = self._det.run(None, {"input": x[None, None]})[0][0, 0]
+            p = det.run(None, {"input": x[None, None]})[0][0, 0]
             prob = Image.fromarray((np.clip(p, 0, 1) * 255).astype(np.uint8), "L").resize((w, h), Image.Resampling.BILINEAR)
             found |= np.asarray(prob) >= 102  # 0.4
         # polvo: puntitos oscuros chiquitos (lo que queda por debajo de su «cierre»)
@@ -83,8 +102,9 @@ class OldPhotoRestorer:
             out = _diffuse(a, m)
         else:
             if self._lama is None:
-                self._lama = _session(self.lama_path)
-            names = [i.name for i in self._lama.get_inputs()]
+                self._lama = self._session(self.lama_path, _probe_lama, "Relleno (LaMa)")
+            lama = self._lama
+            names = [i.name for i in lama.get_inputs()]
             ph, pw = max(h, TILE), max(w, TILE)
             pad_a = np.pad(a, ((0, ph - h), (0, pw - w), (0, 0)), mode="reflect")
             pad_m = np.pad(m, ((0, ph - h), (0, pw - w)), mode="constant")
@@ -102,7 +122,7 @@ class OldPhotoRestorer:
             for n, (y, x) in enumerate(tiles):
                 im_t = pad_a[y:y + TILE, x:x + TILE].transpose(2, 0, 1)[None]
                 m_t = pad_m[y:y + TILE, x:x + TILE].astype(np.float32)[None, None]
-                res = self._lama.run(None, {names[0]: np.ascontiguousarray(im_t), names[1]: m_t})[0][0].transpose(1, 2, 0)
+                res = lama.run(None, {names[0]: np.ascontiguousarray(im_t), names[1]: m_t})[0][0].transpose(1, 2, 0)
                 if res.max() > 2:  # algunos ONNX de LaMa entregan 0–255
                     res = res / 255.0
                 acc[y:y + TILE, x:x + TILE] += res * weight

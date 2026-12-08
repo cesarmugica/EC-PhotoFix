@@ -283,3 +283,33 @@ def test_retoque_a_mano(page, tmp_path):
     page.click("#askNo")          # «Cancelar»: no se pierde nada
     page.wait_for_selector("#askBox", state="hidden")
     assert page.inner_text(".item.sel .st") == "✓ Mejorada"
+
+
+def test_tarjeta_preferente_y_restablecer(page, tmp_path):
+    """3.8.1: en ⚙ Más control, la casilla de la tarjeta (apagada) y «↺ Restablecer ajustes» con diálogo propio."""
+    photo = make_photo(tmp_path / "x.jpg", (200, 150))
+    n = page.locator(".item").count()
+    page.evaluate(DROP_JS, [[["x.jpg", b64(photo), "image/jpeg"]]])
+    page.wait_for_function(f"document.querySelectorAll('.item').length === {n + 1}")
+    page.click("#moreBtn")
+    assert not page.is_checked("#gpuPref") and "dedicada" in page.inner_text("#gpuHelp")
+    page.check("#gpuPref")
+    page.wait_for_function("fetch('/api/state').then(r => r.json()).then(s => s.cfg.prefer_gpu === true)")
+    page.click("#fmtSeg [data-fmt='webp']")
+    page.click("#devSeg [data-dev='cpu']")
+    page.wait_for_selector("#gpuPref:disabled")          # con «Procesador» no aplica
+    assert not page.is_checked("#gpuPref")
+    page.click("#devSeg [data-dev='gpu']")
+    page.wait_for_selector("#gpuPref:checked")            # se acordaba
+    page.screenshot(path=str(SHOTS / "14-mas-control-tarjeta.png"))
+    page.click("#resetCfg")
+    page.wait_for_selector("#askBox:not([hidden])")
+    assert "NO cambian" in page.inner_text("#askBody") and page.inner_text("#askYes") == "↺ Restablecer"
+    page.screenshot(path=str(SHOTS / "15-restablecer.png"))
+    page.click("#askNo")                                  # Cancelar: nada cambia
+    assert page.is_checked("#gpuPref")
+    page.click("#resetCfg")
+    page.click("#askYes")
+    page.wait_for_function("!document.querySelector('#gpuPref').checked")
+    assert page.locator("#fmtSeg button.on").inner_text() == "PNG"
+    assert page.locator("#devSeg button.on").inner_text() == "Automático"

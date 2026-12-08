@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -133,19 +134,27 @@ def edge_alpha(a: np.ndarray, bgm: np.ndarray, band: int = 4) -> np.ndarray:
 # IA (ISNet)
 # ---------------------------------------------------------------------------
 class AIRemover:
-    def __init__(self, model: Path) -> None:
-        self.model = model
+    def __init__(self, model: Path, log: Callable[[str], None] = lambda m: None, gpu: bool = False) -> None:
+        self.model, self.log, self.gpu = model, log, gpu
         self._sess = None
+        self.device = ""
         self.lock = threading.Lock()
 
+    def set_gpu(self, flag: bool) -> None:
+        """3.8.1: «Usar preferentemente la tarjeta de video» (se vuelve a cargar al cambiar)."""
+        with self.lock:
+            if flag != self.gpu:
+                self.gpu, self._sess = flag, None
+
     def mask(self, img: Image.Image) -> Image.Image:
-        import onnxruntime as ort
+        import ecphotofix_gpu as G
 
         with self.lock:
             if self._sess is None:
-                opts = ort.SessionOptions()
-                opts.log_severity_level = 3
-                self._sess = ort.InferenceSession(str(self.model), opts, providers=["CPUExecutionProvider"])
+                def probe(sess):
+                    i = sess.get_inputs()[0]
+                    return {i.name: G.pattern(1024, 1024) - 0.5}
+                self._sess, self.device = G.session(self.model, self.gpu, probe, self.log, "Fondo (IA)")
             x = img.convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS)
             arr = (np.asarray(x, dtype=np.float32) / 255.0 - 0.5).transpose(2, 0, 1)[None]
             y = self._sess.run(None, {self._sess.get_inputs()[0].name: np.ascontiguousarray(arr)})[0][0, 0]

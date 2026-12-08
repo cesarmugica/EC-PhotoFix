@@ -355,3 +355,15 @@ def test_retocar_deshacer_y_guardar(server, tmp_path):
     call("/api/retouch", {"id": image_id, "tool": "heal", "points": [[0.25, 1 / 3]], "radius": 0.03})
     call("/api/enhance", {"ids": [image_id], "again": True})
     assert wait_done(image_id)["retouches"] == 0
+
+
+def test_tarjeta_preferente_y_restablecer(server):
+    """3.8.1: casilla «Usar preferentemente la tarjeta de video» (apagada de inicio) y «↺ Restablecer ajustes»."""
+    cfg = call("/api/state")[1]["cfg"]
+    assert cfg["prefer_gpu"] is False and cfg["device"] == "auto"
+    cfg = call("/api/settings", {"prefer_gpu": True, "format": "webp", "device": "gpu"})[1]["cfg"]
+    assert cfg["prefer_gpu"] is True and cfg["format"] == "webp"
+    assert call("/api/settings", {"prefer_gpu": "sí"})[1]["cfg"]["prefer_gpu"] is True   # lo raro se ignora
+    cfg = call("/api/settings", {"reset": True})[1]["cfg"]
+    assert (cfg["prefer_gpu"], cfg["format"], cfg["device"]) == (False, "png", "auto")
+    assert cfg["ui_language"] == call("/api/state")[1]["cfg"]["ui_language"]   # el idioma no se toca

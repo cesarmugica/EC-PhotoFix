@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.7.0"
+APP_VERSION = "3.8.1"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -90,7 +90,10 @@ def _no_window_flags() -> int:
 # ---------------------------------------------------------------------------
 CONFIG_PATH = HOME / "config.json"
 CONFIG_LOCK = threading.Lock()
-DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False, "device": "auto"}
+DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False, "device": "auto", "prefer_gpu": False}
+# 3.8.1: «↺ Restablecer ajustes» regresa estos a como vienen. NO toca el idioma ni lo que esta PC ya aprendió
+# (gpu_attempt, faces_cpu): eso solo cambia hacia lo más seguro y evita volver a probar lo que ya falló.
+RESET_KEYS = ("format", "device", "prefer_gpu")
 DEVICES = ("auto", "gpu", "cpu")  # 1.3.1: «Usar»: Automático (aprende) / Tarjeta de video / Procesador  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
 
 
@@ -116,6 +119,7 @@ def load_config() -> dict:
     if not isinstance(cfg["gpu_attempt"], int) or not 0 <= cfg["gpu_attempt"] < len(engine.ATTEMPTS):
         cfg["gpu_attempt"] = 0
     cfg["faces_cpu"] = cfg.get("faces_cpu") is True
+    cfg["prefer_gpu"] = cfg.get("prefer_gpu") is True
     if cfg["device"] not in DEVICES:
         cfg["device"] = "auto"
     return cfg
@@ -196,7 +200,7 @@ def _load_bg_ai():
         if not model:
             log("Fondo: no está el modelo de IA (solo fondos lisos).")
             return None
-        return bgmod.AIRemover(model)
+        return bgmod.AIRemover(model, log)
     except Exception as exc:  # noqa: BLE001
         log(f"Fondo: no se pudo cargar la IA: {exc!r}")
         return None
@@ -221,6 +225,22 @@ def _load_old():
 
 
 OLD = _load_old()
+
+
+def gpu_wanted() -> bool:
+    """3.8.1: ¿mandar a la tarjeta el fondo con IA, los rayones y el relleno? Solo si se pidió (y no «Procesador»)."""
+    return CONFIG.get("prefer_gpu") is True and CONFIG.get("device") != "cpu"
+
+
+def apply_devices() -> None:
+    for part in (BG_AI, OLD):
+        if part is not None:
+            part.set_gpu(gpu_wanted())
+    if FACES is not None:
+        FACES.set_cpu_only(faces_cpu_wanted())
+
+
+apply_devices()
 
 
 def clean_bg(new: dict, old: dict) -> dict:
@@ -898,6 +918,12 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG["format"] = body["format"]
                 if body.get("device") in DEVICES:
                     CONFIG["device"] = body["device"]
+                if isinstance(body.get("prefer_gpu"), bool):
+                    CONFIG["prefer_gpu"] = body["prefer_gpu"]
+                if body.get("reset") is True:
+                    CONFIG.update({k: DEFAULT_CONFIG[k] for k in RESET_KEYS})
+                    log("Ajustes restablecidos (formato, «Usar» y tarjeta preferente).")
+                apply_devices()
                 save_config()
                 self.send_json({"ok": True, "cfg": CONFIG})
             elif path == "/api/update/check":
