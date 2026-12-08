@@ -91,7 +91,20 @@ def detector(work: Path, out: Path) -> Path:
         diff = float(np.abs(ref - got).max())
         print(f"{target.name} {shape}: diferencia máxima con PyTorch {diff:.6f}")
         assert got.shape == ref.shape and diff < 1e-3
-    return target
+    # media precisión: la mitad de peso (75 MB). Se revisa que casi ningún punto cambie de «rayón» a «no rayón».
+    import onnx
+    from onnxconverter_common import float16
+
+    half = out / "scratch-detector-fp16.onnx"
+    onnx.save(float16.convert_float_to_float16(onnx.load(str(target)), keep_io_types=True), str(half))
+    s16 = ort.InferenceSession(str(half), providers=["CPUExecutionProvider"])
+    xx = (torch.rand(1, 1, 256, 384) * 2 - 1).numpy()
+    a, b = sess.run(None, {"input": xx})[0], s16.run(None, {"input": xx})[0]
+    flips = int(((a >= 0.4) != (b >= 0.4)).sum())
+    print(f"{half.name}: diferencia máxima {float(np.abs(a - b).max()):.4f}, puntos que cambian de lado {flips} de {a.size}")
+    assert flips <= a.size * 0.002
+    target.unlink()
+    return half
 
 
 def lama(work: Path, out: Path) -> Path:
