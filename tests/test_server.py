@@ -367,3 +367,29 @@ def test_tarjeta_preferente_y_restablecer(server):
     cfg = call("/api/settings", {"reset": True})[1]["cfg"]
     assert (cfg["prefer_gpu"], cfg["format"], cfg["device"]) == (False, "png", "auto")
     assert cfg["ui_language"] == call("/api/state")[1]["cfg"]["ui_language"]   # el idioma no se toca
+
+
+def test_retoque_deshacer_exacto_y_sin_copias(server, tmp_path):
+    """3.8.2: Deshacer deja la imagen igualita y no se juntan copias completas por cada toque."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    from test_retouch import spotted
+
+    spotted().save(tmp_path / "piel2.png")
+    image_id = upload(tmp_path / "piel2.png")[1]["id"]
+    call("/api/enhance", {"ids": [image_id]})
+    wait_done(image_id)
+    first = np.asarray(Image.open(BytesIO(call(f"/img/{image_id}/result")[1])).convert("RGB"))
+    for i in range(3):
+        assert call("/api/retouch", {"id": image_id, "tool": "clone", "points": [[0.2 + 0.1 * i, 0.5]], "radius": 0.03,
+                                     "offset": [0.1, 0]})[0] == 200
+    work = Path(server["ECPF_HOME"])
+    fulls = [p for p in work.rglob("*") if p.parent.name.startswith(("retoque", "deshacer")) and p.suffix in (".bmp", ".png")
+             and not p.name.endswith("-antes.png") and image_id in str(p)]
+    assert len(fulls) == 2   # solo la actual (mejorada y copia para la Intensidad)
+    for _ in range(3):
+        call("/api/undo", {"id": image_id})
+    back = np.asarray(Image.open(BytesIO(call(f"/img/{image_id}/result")[1])).convert("RGB"))
+    assert np.array_equal(first, back) and im_state(image_id)["retouches"] == 0

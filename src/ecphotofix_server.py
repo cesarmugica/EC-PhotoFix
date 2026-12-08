@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "3.8.1"
+APP_VERSION = "3.8.2"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -573,6 +573,17 @@ RETOUCH_LOCK = threading.Lock()
 MAX_HISTORY = 30
 
 
+def _drop_old_work(paths) -> None:
+    """3.8.2: la imagen de trabajo anterior del retoque ya no hace falta (Deshacer usa los pedazos). Solo las nuestras
+    de la carpeta temporal (retoque…/deshacer…); nunca la mejorada original ni nada del usuario."""
+    for old in paths:
+        old = Path(old)
+        if old.parent.parent.parent == WORK and old.parent.name.startswith(("retoque", "deshacer")) and old.suffix in (".bmp", ".png") \
+                and not old.name.endswith("-antes.png"):
+            with contextlib.suppress(OSError):
+                old.unlink()
+
+
 def retouch(image_id: str, tool, points, radius, offset) -> None:
     """1.7.0: 🩹 Corrector / 🎯 Clonador sobre la imagen mejorada y sobre la copia para la Intensidad."""
     import ecphotofix_retouch as rt
@@ -595,34 +606,58 @@ def retouch(image_id: str, tool, points, radius, offset) -> None:
             n = len(item["history"]) + item["retouches"] + 1
         out_dir = WORK / image_id / f"retoque{n}-{time.time_ns() // 1_000_000}"
         out_dir.mkdir(parents=True, exist_ok=True)
-        new_files = []
-        for src, name in ((result, "resultado.png"), (base, "base.png")):
+        # 3.8.2: solo se trabaja el pedazo del trazo; para ↶ Deshacer se guarda ese pedazo (antes), no la foto entera
+        new_files, undo_patches = [], []
+        for src, name in ((result, "resultado"), (base, "base")):
             with Image.open(src) as im:
                 im.load()
-                edited = rt.heal(im, pts, r, OLD) if tool == "heal" else rt.clone(im, pts, r, offset)
-            edited.save(out_dir / name, compress_level=1)
-            new_files.append(out_dir / name)
+            edited, box = rt.heal_box(im, pts, r, OLD) if tool == "heal" else rt.clone_box(im, pts, r, offset)
+            im.crop(box).save(out_dir / f"{name}-antes.png", compress_level=1)
+            undo_patches.append((box, str(out_dir / f"{name}-antes.png")))
+            new_files.append(rt.save_work(edited, out_dir / name))
         with LOCK:
             if image_id not in IMAGES:
                 return
-            item["history"] = (item["history"] + [(item["result"], item.get("view_edit"))])[-MAX_HISTORY:]
+            item["history"] = (item["history"] + [undo_patches])[-MAX_HISTORY:]
+            previous = (item["result"], item.get("view_edit"))
             item.update(result=new_files[0], view_edit=str(new_files[1]), retouches=item["retouches"] + 1,
                         version=item["version"] + 1)
             if item["status"] == "saved":
                 item["status"] = "done"
+        _drop_old_work(x for x in previous if x)
     log(f"Retoque ({tool}) en {item['name']}")
 
 
 def undo(image_id: str) -> None:
-    with RETOUCH_LOCK, LOCK:
-        item = IMAGES.get(image_id)
-        if not item or not item["history"]:
-            return
-        result, view_edit = item["history"].pop()
-        item.update(result=Path(result), view_edit=view_edit, retouches=max(0, item["retouches"] - 1),
-                    version=item["version"] + 1)
-        if item["status"] == "saved":
-            item["status"] = "done"
+    """Regresa el último retoque: pega otra vez los pedazos de «antes» (3.8.2)."""
+    import ecphotofix_retouch as rt
+
+    with RETOUCH_LOCK:
+        with LOCK:
+            item = IMAGES.get(image_id)
+            if not item or not item["history"]:
+                return
+            patches = item["history"][-1]
+            current = (Path(item["result"]), Path(item.get("view_edit") or item["view"]))
+        out_dir = WORK / image_id / f"deshacer-{time.time_ns() // 1_000_000}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        new_files = []
+        for src, (box, patch), name in zip(current, patches, ("resultado", "base")):
+            with Image.open(src) as im:
+                im.load()
+            with Image.open(patch) as pt:
+                im.paste(pt.convert(im.mode), tuple(box[:2]))
+            new_files.append(rt.save_work(im, out_dir / name))
+        with LOCK:
+            if image_id not in IMAGES or not item["history"]:
+                return
+            item["history"].pop()
+            previous = (item["result"], item.get("view_edit"))
+            item.update(result=new_files[0], view_edit=str(new_files[1]), retouches=max(0, item["retouches"] - 1),
+                        version=item["version"] + 1)
+            if item["status"] == "saved":
+                item["status"] = "done"
+        _drop_old_work(x for x in previous if x)
 
 
 def open_folder(path: Path) -> None:
@@ -727,6 +762,9 @@ def _close_stale_instances() -> int:
 # Servidor
 # ---------------------------------------------------------------------------
 LAST_PING = time.time()
+# En Windows el tipo se lee del registro (a veces viene mal): estos los fijamos
+for _ext, _type in ((".bmp", "image/bmp"), (".png", "image/png"), (".webp", "image/webp"), (".jpg", "image/jpeg")):
+    mimetypes.add_type(_type, _ext)
 IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb|mask|base)")
 
 

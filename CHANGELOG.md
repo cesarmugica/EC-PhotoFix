@@ -1,5 +1,10 @@
 # Cambios de EC-PhotoFix
 
+## 3.8.2
+
+- ⚡ **El 🩹 Corrector y el 🎯 Clonador son mucho más rápidos.** Antes cada toque trabajaba la foto completa (en fotos grandes, de 30 a 90 segundos con el procesador). Ahora solo trabajan el pedazo alrededor de donde pintas, así que cada toque tarda unos segundos. El resultado es el mismo.
+- ↶ **Deshacer** también es más rápido y ya no se juntan copias completas de la foto en la carpeta temporal por cada toque.
+
 ## 3.8.1
 
 - 🎮 **Nueva opción en ⚙ Más control: «Usar preferentemente la tarjeta de video».** Viene **apagada**, porque así funciona bien en cualquier PC, hasta en laptops sencillas. Enciéndela solo si tu equipo tiene **tarjeta de video dedicada** (NVIDIA o AMD):

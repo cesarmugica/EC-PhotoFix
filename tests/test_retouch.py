@@ -58,3 +58,32 @@ def test_conserva_la_transparencia():
     im.putalpha(a)
     out = rt.heal(im, [[0.25, 1 / 3]], 0.03, None)
     assert out.mode == "RGBA" and out.getpixel((10, 10))[3] == 0 and out.getpixel((200, 200))[3] == 255
+
+
+def test_foto_grande_rapido_y_solo_el_pedazo():
+    """3.8.2: en una foto de 12 MP solo se trabaja el pedazo del trazo (antes: la foto entera, 30–90 s)."""
+    import time
+
+    rng = np.random.default_rng(1)
+    big = Image.fromarray((rng.random((3000, 4000, 3)) * 255).astype(np.uint8))
+    pts = [[0.3, 0.3], [0.32, 0.31]]
+    for f in (lambda: rt.heal_box(big, pts, 0.018, None), lambda: rt.clone_box(big, pts, 0.018, (-0.05, 0))):
+        t = time.time()
+        out, box = f()
+        assert time.time() - t < 5
+        x0, y0, x1, y1 = box
+        assert (x1 - x0) * (y1 - y0) < 0.05 * 4000 * 3000         # un pedazo, no la foto
+        a, b = np.asarray(big).copy(), np.asarray(out).copy()
+        assert not np.array_equal(a[y0:y1, x0:x1], b[y0:y1, x0:x1])   # sí cambió donde se pintó
+        a[y0:y1, x0:x1] = 0
+        b[y0:y1, x0:x1] = 0
+        assert np.array_equal(a, b)                                 # y nada más
+
+
+def test_pedazo_en_la_orilla():
+    im = spotted()
+    for pts in ([[0.0, 0.0]], [[1.0, 1.0]], [[0.99, 0.01]]):
+        out, (x0, y0, x1, y1) = rt.heal_box(im, pts, 0.03, None)
+        assert 0 <= x0 < x1 <= 400 and 0 <= y0 < y1 <= 300 and out.size == im.size
+        out, box = rt.clone_box(im, pts, 0.03, (0.2, 0.2))
+        assert out.size == im.size

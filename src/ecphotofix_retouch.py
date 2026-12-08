@@ -8,6 +8,8 @@ Los trazos llegan en coordenadas «normalizadas» (0–1 del ancho y alto), así
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -61,8 +63,38 @@ def _join(rgb: Image.Image, alpha: Image.Image | None) -> Image.Image:
     return rgb
 
 
-def heal(img: Image.Image, points, radius, restorer: oldmod.OldPhotoRestorer | None) -> Image.Image:
-    """🩹 Corrector: rellena lo pintado con lo que hay alrededor."""
+def _box(size: tuple[int, int], points, radius: float, margin: float, min_side: int = 0) -> tuple[int, int, int, int]:
+    """3.8.2: el cuadro de la imagen que toca el trazo (+ margen), para no trabajar la foto entera.
+    «min_side»: que mida al menos eso por lado (LaMa necesita ver alrededor), sin salirse de la imagen."""
+    w, h = size
+    r = max(1.0, radius * w)
+    xs = [x * w for x, _ in points]
+    ys = [y * h for _, y in points]
+    x0, x1 = min(xs) - r - margin, max(xs) + r + margin
+    y0, y1 = min(ys) - r - margin, max(ys) + r + margin
+    for lo, hi, full, axis in ((x0, x1, w, "x"), (y0, y1, h, "y")):
+        need = min(full, min_side) - (hi - lo)
+        if need > 0:
+            lo, hi = lo - need / 2, hi + need / 2
+        lo, hi = max(0, int(lo)), min(full, int(np.ceil(hi)))
+        if hi - lo < min(full, min_side):           # pegado a una orilla: crecer hacia adentro
+            lo, hi = (0, min(full, min_side)) if lo == 0 else (max(0, full - min_side), full)
+        if axis == "x":
+            x0, x1 = lo, hi
+        else:
+            y0, y1 = lo, hi
+    return max(0, x0), max(0, y0), max(x0 + 1, x1), max(y0 + 1, y1)
+
+
+def _local(points, radius, size, box):
+    """Trazo en coordenadas del pedazo recortado."""
+    w, h = size
+    x0, y0, x1, y1 = box
+    cw, ch = x1 - x0, y1 - y0
+    return [((x * w - x0) / cw, (y * h - y0) / ch) for x, y in points], radius * w / cw
+
+
+def _heal_whole(img: Image.Image, points, radius, restorer) -> Image.Image:
     rgb, alpha = _split(img)
     mask = stroke_mask(rgb.size, points, radius)
     mask = mask.filter(ImageFilter.MaxFilter(3))  # un poquito más, para no dejar orilla de la motita
@@ -70,16 +102,53 @@ def heal(img: Image.Image, points, radius, restorer: oldmod.OldPhotoRestorer | N
     return _join(filler.inpaint(rgb, mask), alpha)
 
 
+def heal(img: Image.Image, points, radius, restorer: oldmod.OldPhotoRestorer | None) -> Image.Image:
+    return heal_box(img, points, radius, restorer)[0]
+
+
+def heal_box(img: Image.Image, points, radius, restorer) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """🩹 Corrector: rellena lo pintado con lo que hay alrededor. Solo trabaja el pedazo del trazo
+    (mínimo 512 px por lado, lo que ve LaMa de una vez), y lo pega en su lugar."""
+    r = max(1.0, radius * img.width)
+    box = _box(img.size, points, radius, margin=max(3 * r, 48), min_side=oldmod.TILE)
+    lpts, lr = _local(points, radius, img.size, box)
+    out = img.copy()
+    out.paste(_heal_whole(img.crop(box), lpts, lr, restorer), box[:2])
+    return out, box
+
+
 def clone(img: Image.Image, points, radius, offset) -> Image.Image:
-    """🎯 Clonador: en lo pintado pone lo que hay en (punto + offset), con orilla suave. «offset» normalizado."""
-    rgb, alpha = _split(img)
-    w, h = rgb.size
+    return clone_box(img, points, radius, offset)[0]
+
+
+def clone_box(img: Image.Image, points, radius, offset) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """🎯 Clonador: en lo pintado pone lo que hay en (punto + offset), con orilla suave. «offset» normalizado.
+    Solo trabaja el pedazo del trazo; lo que cae fuera de la imagen repite la orilla."""
+    w, h = img.size
     dx, dy = round(float(offset[0]) * w), round(float(offset[1]) * h)
-    mask = np.asarray(stroke_mask(rgb.size, points, radius, soft=0.25), np.float32)[..., None] / 255
+    r = max(1.0, radius * w)
+    box = _box(img.size, points, radius, margin=r * 0.25 * 3 + 3)   # lo que alcanza la orilla suave
+    x0, y0, x1, y1 = box
+    lpts, lr = _local(points, radius, img.size, box)
+    rgb, alpha = _split(img.crop(box))
+    mask = np.asarray(stroke_mask(rgb.size, lpts, lr, soft=0.25), np.float32)[..., None] / 255
     a = np.asarray(rgb, np.float32)
-    # la imagen corrida (dx, dy): en cada punto, el color del origen; fuera de la imagen se repite la orilla
-    pad = max(abs(dx), abs(dy)) + 1
-    p = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
-    src = p[pad + dy:pad + dy + h, pad + dx:pad + dx + w]
-    out = a * (1 - mask) + src * mask
-    return _join(Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8), "RGB"), alpha)
+    full = np.asarray(img.convert("RGB")) if img.mode != "RGB" else np.asarray(img)
+    ys = np.clip(np.arange(y0, y1) + dy, 0, h - 1)
+    xs = np.clip(np.arange(x0, x1) + dx, 0, w - 1)
+    src = full[ys][:, xs].astype(np.float32)
+    patch = _join(Image.fromarray(np.clip(a * (1 - mask) + src * mask + 0.5, 0, 255).astype(np.uint8), "RGB"), alpha)
+    out = img.copy()
+    out.paste(patch, box[:2])
+    return out, box
+
+
+def save_work(img: Image.Image, path_no_ext: Path) -> Path:
+    """3.8.2: la imagen de trabajo del retoque, sin comprimir (rápido). Con transparencia, PNG sin comprimir."""
+    if img.mode == "RGB":
+        path = path_no_ext.with_suffix(".bmp")
+        img.save(path)
+    else:
+        path = path_no_ext.with_suffix(".png")
+        img.save(path, compress_level=0)
+    return path
