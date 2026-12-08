@@ -1,5 +1,14 @@
 # Cambios de EC-PhotoFix
 
+## 1.5.0
+
+- 🧹 **Quitar el fondo.** Nuevo botón **🧹 Fondo** en la columna de la izquierda:
+  - **Automático**: si el fondo es liso o degradado (blanco que se va haciendo gris, un amarillo parejo, un rosa casi igual en todos lados) lo quita **al instante**; si es complicado, usa la **IA**.
+  - **Liso** o **IA** si quieres elegirlo tú. Con **Qué tan parecido** ajustas cuánto quita, y con **Quitar también los huecos** se va también el centro de una «O» o el espacio entre los brazos.
+  - **Fondo nuevo**: **transparente**, **blanco** o **el color que quieras**. Se ve al instante en la vista de antes y después.
+  - La orilla queda limpia, sin la rayita del color del fondo viejo.
+  - Transparente no cabe en JPG: si tienes JPG elegido, esa imagen se guarda en PNG (la app te avisa).
+
 ## 1.4.0
 
 - ✨ **Botón «Mejorar».** Las imágenes ya no se mejoran solas al agregarlas: primero eliges el tipo y los ajustes (escala, **Usar** tarjeta o procesador…) y luego presionas **✨ Mejorar**. Para varias a la vez está **✨ Mejorar todas**. Si una ya está mejorada, «Mejorar» la vuelve a hacer con los ajustes de ahora.

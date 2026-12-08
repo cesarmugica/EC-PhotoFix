@@ -424,14 +424,21 @@ def blend_strength(result: Image.Image, original: Path | None, strength: int) ->
 
 
 def save_result(result: Path, folder: Path, original_name: str, fmt: str, lang: str = "es",
-                original: Path | None = None, strength: int = 100) -> Path:
-    """Guarda junto con un nombre nuevo («foto-mejorada.png»). Si ya existe, «foto-mejorada-2.png». Nunca sobrescribe."""
+                original: Path | None = None, strength: int = 100, background: tuple | None = None) -> Path:
+    """Guarda junto con un nombre nuevo («foto-mejorada.png»). Si ya existe, «foto-mejorada-2.png». Nunca sobrescribe.
+    «background» (1.5.0) = (máscara, fondo viejo, fondo nuevo) para quitar el fondo al guardar."""
     ext = FORMATS.get(fmt, ".png")
+    if background is not None and background[2] == "transparent" and ext == ".jpg":
+        ext = ".png"  # JPG no tiene transparencia: con el fondo transparente se guarda en PNG
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", Path(original_name).stem).strip(" .") or "imagen"
     folder.mkdir(parents=True, exist_ok=True)
     target = unique_path(folder, f"{stem}-{SUFFIX.get(lang, 'mejorada')}", ext)
     with Image.open(result) as im:
         im = blend_strength(im, original, strength)
+        if background is not None:
+            import ecphotofix_background as bgmod
+
+            im = bgmod.apply(im, background[0], background[1], background[2])
         if ext == ".jpg":
             if im.mode == "RGBA":  # JPG no tiene transparencia: fondo blanco
                 bg = Image.new("RGB", im.size, "white")

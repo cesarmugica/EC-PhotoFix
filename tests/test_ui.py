@@ -126,8 +126,40 @@ def test_flujo_en_la_ventana(app, page, tmp_path):
     assert page.input_value("#strength") == "40"
     assert boxes() == before
 
+    # 🧹 Fondo: quitar y ver al instante sobre cuadritos; luego color
+    page.click("#bgBtn")
+    assert page.is_visible("#bgPanel") and page.is_hidden("#more")
+    assert "off" in page.get_attribute("#bgOpts", "class")
+    page.click("#bgMode [data-mode='remove']")
+    page.wait_for_function("document.querySelector('#bgHelp').textContent.includes('✓')", timeout=15000)
+    page.click("#bgFill [data-fill='color']")
+    assert "off" not in page.get_attribute("#bgColor", "class")
+    page.wait_for_timeout(600)
+    panel = page.locator("#bgPanel").bounding_box()
+    for sel in ("#bgColor", "#bgTolVal", "#bgFill", "#bgMethod"):  # todo dentro del panel
+        b = page.locator(sel).bounding_box()
+        assert b["x"] + b["width"] <= panel["x"] + panel["width"] - 8, sel
+    page.screenshot(path=str(SHOTS / "4b-fondo.png"))
+    page.click("#bgMode [data-mode='keep']")
+    page.click("header")
+    assert boxes() == before
+
     # Logo: reconocido como dibujo
     page.click(".item >> nth=1")
+    page.click("#bgBtn")
+    page.click("#bgMode [data-mode='remove']")
+    page.click("#bgFill [data-fill='color']")
+    page.wait_for_function("document.querySelector('#bgHelp').textContent.includes('✓')", timeout=15000)
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(SHOTS / "4c-fondo-logo.png"))
+    # del lado «Después», donde no hay figura, se ve el color nuevo (rosa #ff8fc8)
+    px = page.evaluate("""() => { const c = document.querySelector('#cv'), r = c.getBoundingClientRect(), k = c.width / r.width;
+        // la imagen es cuadrada y va centrada: un punto cerca de su esquina de arriba a la derecha (sin figura)
+        const side = Math.min(r.width, r.height) - 32, x = (r.width + side) / 2 - 12, y = (r.height - side) / 2 + 12;
+        const d = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data; return [d[0], d[1], d[2], d[3]]; }""")
+    assert abs(px[0] - 255) < 6 and abs(px[1] - 143) < 6 and abs(px[2] - 200) < 6, px
+    page.click("#bgMode [data-mode='keep']")
+    page.click("header")
     assert page.locator("#kindSeg button.on").inner_text() == "🎨 Dibujo"
     # Más control
     page.click("#moreBtn")
@@ -193,6 +225,6 @@ def test_ventana_angosta(page):
         page.evaluate("document.querySelector('#stage').hidden = false; document.querySelector('#empty').hidden = true")
         brand = page.locator(".brand span").bounding_box()
         assert brand["height"] < 30, f"el título se parte en {width}px"
-        for sel in ("#saveBtn", "#enhanceBtn", "#openBtn", "#moreBtn", "#langBtn", "#strengthBox", "#kindSeg"):
+        for sel in ("#saveBtn", "#enhanceBtn", "#openBtn", "#moreBtn", "#bgBtn", "#langBtn", "#strengthBox", "#kindSeg"):
             box = page.locator(sel).bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{sel} no cabe en {width}px"

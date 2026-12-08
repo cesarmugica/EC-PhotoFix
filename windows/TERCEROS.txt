@@ -81,6 +81,13 @@ https://github.com/xinntao/facexlib
 MIT License. Copyright (c) 2020 Xintao Wang. Convertido a ONNX sin cambiar la red.
 
 ======================================================================
+ISNet / DIS (Xuebin Qin y colaboradores) — bin\models-fondo\isnet-general-use.onnx
+https://github.com/xuebinqin/DIS
+======================================================================
+Apache License 2.0. En formato ONNX tal como lo publica rembg (Daniel Gatis, MIT):
+https://github.com/danielgatis/rembg
+
+======================================================================
 Otros / Others
 ======================================================================
 - vcomp140.dll: Microsoft Visual C++ Redistributable (OpenMP), redistribuible.

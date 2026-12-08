@@ -268,3 +268,47 @@ def test_formatos(server, tmp_path):
         assert (got["width"], got["height"]) == (64, 64), ext
     info = call("/api/info")[1]
     assert {".avif", ".webp", ".psd", ".heic"} <= set(info["exts"])
+
+
+def wait_bg(image_id, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        im = im_state(image_id)
+        if im["bg_state"] in ("ready", "error"):
+            return im
+        time.sleep(0.1)
+    raise AssertionError("no terminó de buscar el fondo")
+
+
+def test_quitar_fondo(server, tmp_path):
+    """1.5.0: quitar el fondo y guardarlo transparente, blanco o de color (y JPG + transparente → PNG)."""
+    from PIL import Image
+
+    from test_background import gradient_logo
+
+    gradient_logo(tmp_path / "logo.png")
+    image_id = upload(tmp_path / "logo.png")[1]["id"]
+    assert im_state(image_id)["bg"]["mode"] == "keep"
+    call("/api/set", {"id": image_id, "bg": {"mode": "remove", "method": "flat", "holes": True, "tol": 999, "fill": "rojo"}})
+    im = wait_bg(image_id)
+    assert im["bg_state"] == "ready" and im["bg_used"] == "flat"
+    assert im["bg"] == {"mode": "remove", "method": "flat", "tol": 100, "holes": True, "fill": "transparent"}  # lo raro se ignora
+    st, png = call(f"/img/{image_id}/mask")
+    assert st == 200 and png[:4] == b"\x89PNG"
+    call("/api/enhance", {"ids": [image_id]})
+    wait_done(image_id)
+    saved = Path(call("/api/save", {"ids": [image_id], "format": "jpg"})[1]["saved"][0]["path"])
+    assert saved.suffix == ".png"  # transparente no cabe en JPG
+    with Image.open(saved) as out:
+        assert out.mode == "RGBA" and out.getpixel((10, 10))[3] == 0 and out.getpixel((430 * 2, 210 * 2))[3] == 255
+    version = im_state(image_id)["bg_version"]
+    call("/api/set", {"id": image_id, "bg": {"fill": "#00FF00"}})  # solo el color: no se vuelve a buscar el fondo
+    assert im_state(image_id)["bg_version"] == version and im_state(image_id)["bg"]["fill"] == "#00ff00"
+    saved = Path(call("/api/save", {"ids": [image_id], "format": "jpg"})[1]["saved"][0]["path"])
+    with Image.open(saved) as out:
+        r, g, b = out.getpixel((10, 10))
+        assert saved.suffix == ".jpg" and g > 230 and r < 30 and b < 30
+    call("/api/set", {"id": image_id, "bg": {"mode": "keep"}})
+    saved = Path(call("/api/save", {"ids": [image_id], "format": "png"})[1]["saved"][0]["path"])
+    with Image.open(saved) as out:
+        assert out.getpixel((10, 10))[:3][0] > 200  # se conservó el fondo original (claro)

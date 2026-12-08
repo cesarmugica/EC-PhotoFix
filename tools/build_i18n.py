@@ -28,7 +28,7 @@ def needed(html: str) -> set[str]:
     texts.update(m.group(1) for m in re.finditer(r'title="([^"]+)"', body))
     js = html.split("<script>", 1)[1]
     texts.update(m.group(1).replace("\\'", "'") for m in re.finditer(r"\bt[f]?\('((?:[^'\\]|\\.)*)'", js))
-    for f in ("ecphotofix_server.py", "ecphotofix_engine.py", "ecphotofix_update.py"):
+    for f in ("ecphotofix_server.py", "ecphotofix_engine.py", "ecphotofix_update.py", "ecphotofix_background.py", "ecphotofix_faces.py"):
         src = (ROOT / "src" / f).read_text(encoding="utf-8")
         for m in re.finditer(r'(?:EngineError|RuntimeError)\(\s*"([^"]+)"(?:\s*\n\s*"([^"]+)")?', src):
             texts.add(m.group(1) + (m.group(2) or ""))

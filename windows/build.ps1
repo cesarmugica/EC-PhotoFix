@@ -41,6 +41,7 @@ Invoke-Checked 'python' @(
   '--hidden-import', 'ecphotofix_engine',
   '--hidden-import', 'ecphotofix_update',
   '--hidden-import', 'ecphotofix_faces',
+  '--hidden-import', 'ecphotofix_background',
   '--collect-all', 'pillow_heif',
   '--collect-all', 'onnxruntime',
   '--exclude-module', 'tkinter',
@@ -105,6 +106,14 @@ foreach ($name in $cpuModels.Keys) {
   $h = (Get-FileHash $dest -Algorithm SHA256).Hash
   if ($h -ne $cpuModels[$name]) { throw "La huella de $name no coincide ($h)." }
 }
+# --- Quitar fondo (1.5.0): ISNet (Apache-2.0) en ONNX, copia verificada en el Release modelos-fondo-1 ---
+$bgDir = Join-Path $bin 'models-fondo'
+New-Item -ItemType Directory -Force -Path $bgDir | Out-Null
+$bgDest = Join-Path $bgDir 'isnet-general-use.onnx'
+Invoke-WebRequest -Uri 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-fondo-1/isnet-general-use.onnx' -OutFile $bgDest
+$h = (Get-FileHash $bgDest -Algorithm SHA256).Hash
+if ($h -ne '60920E99C45464F2BA57BEE2AD08C919A52BBF852739E96947FBB4358C0D964A') { throw "La huella de ISNet no coincide ($h)." }
+
 # Que el respaldo con el procesador funcione de verdad en Windows: agrandar una imagen chiquita con onnxruntime
 Invoke-Checked 'python' @('-c', "import onnxruntime as o, numpy as n, sys; s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); y = s.run(None, {'input': n.random.rand(1, 3, 40, 52).astype('float32')})[0]; assert y.shape == (1, 3, 160, 208), y.shape; print('Respaldo con el procesador: OK', y.shape)", (Join-Path $cpuDir 'realesr-general-x4v3.onnx'))
 # Que el modelo de caras abra con onnxruntime de este programa (en el procesador; DirectML necesita tarjeta)
@@ -126,9 +135,9 @@ try {
   $ok = $false
   for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
     Start-Sleep -Seconds 1
-    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine -and $r.faces } catch {}
+    try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8798/api/info' -TimeoutSec 3; $ok = $r.version -eq $version -and $r.engine -and $r.faces -and $r.bg_ai } catch {}
   }
-  if (-not $ok) { throw 'ecphotofix.exe no arrancó, o no encontró a Real-ESRGAN o los modelos de caras.' }
+  if (-not $ok) { throw 'ecphotofix.exe no arrancó, o no encontró a Real-ESRGAN, los modelos de caras o el de fondos.' }
   Write-Host "ecphotofix.exe contesta (versión $version), encuentra a Real-ESRGAN y carga los modelos de caras"
 } finally {
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue

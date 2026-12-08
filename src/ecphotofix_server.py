@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -36,6 +36,7 @@ except ImportError:
     BUILD_DATE = ""
 
 import ecphotofix_engine as engine  # noqa: E402
+from PIL import Image  # noqa: E402
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else ROOT
@@ -183,6 +184,101 @@ def _load_faces():
 
 FACES = _load_faces()
 
+# ---------- 1.5.0: quitar el fondo ----------
+BG_DEFAULT = {"mode": "keep", "method": "auto", "tol": 50, "holes": False, "fill": "transparent"}
+
+
+def _load_bg_ai():
+    try:
+        import ecphotofix_background as bgmod
+
+        model = bgmod.find_model(APP_DIR / "bin" / "models-fondo", ROOT / "bin" / "models-fondo")
+        if not model:
+            log("Fondo: no está el modelo de IA (solo fondos lisos).")
+            return None
+        return bgmod.AIRemover(model)
+    except Exception as exc:  # noqa: BLE001
+        log(f"Fondo: no se pudo cargar la IA: {exc!r}")
+        return None
+
+
+BG_AI = _load_bg_ai()
+
+
+def clean_bg(new: dict, old: dict) -> dict:
+    """Ajustes de fondo válidos (lo que no venga o venga raro se queda como estaba)."""
+    import ecphotofix_background as bgmod
+
+    out = dict(old)
+    if new.get("mode") in ("keep", "remove"):
+        out["mode"] = new["mode"]
+    if new.get("method") in bgmod.METHODS:
+        out["method"] = new["method"]
+    if isinstance(new.get("tol"), int) and not isinstance(new.get("tol"), bool):
+        out["tol"] = max(0, min(100, new["tol"]))
+    if isinstance(new.get("holes"), bool):
+        out["holes"] = new["holes"]
+    fill = new.get("fill")
+    if fill in ("transparent", "white") or (isinstance(fill, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", fill)):
+        out["fill"] = fill.lower()
+    return out
+
+
+def compute_bg(image_id: str) -> None:
+    """Buscar el fondo (en otro hilo): guarda la máscara, el fondo viejo y una máscara para la vista previa."""
+    import ecphotofix_background as bgmod
+
+    with LOCK:
+        item = IMAGES.get(image_id)
+        if not item:
+            return
+        item["bg_version"] += 1
+        version = item["bg_version"]
+        item["bg_state"], item["bg_error"] = "working", ""
+        settings, view = dict(item["bg"]), item["view"]
+    try:
+        img = engine.open_image(view)
+        mask, old, used = bgmod.make_mask(img, settings["method"], settings["tol"], settings["holes"], BG_AI)
+        folder = WORK / image_id / f"bg{version}"
+        folder.mkdir(parents=True, exist_ok=True)
+        mask.save(folder / "mask.png")
+        old.save(folder / "old.png")
+        preview = mask.copy()
+        preview.thumbnail((2048, 2048), Image.Resampling.BILINEAR)
+        rgba = Image.new("RGBA", preview.size, (255, 255, 255, 0))
+        rgba.putalpha(preview)
+        rgba.save(folder / "mask-vista.png")
+        with LOCK:
+            if image_id in IMAGES and item["bg_version"] == version:
+                item.update(bg_state="ready", bg_used=used, bg_mask=str(folder / "mask.png"), bg_old=str(folder / "old.png"),
+                            bg_preview=str(folder / "mask-vista.png"))
+                if item["status"] == "saved":
+                    item["status"] = "done"
+        log(f"Fondo: {item['name']} ({used})")
+    except Exception as exc:  # noqa: BLE001
+        log(f"Fondo: no se pudo con {view}: {exc!r}")
+        with LOCK:
+            if image_id in IMAGES and item["bg_version"] == version:
+                item["bg_state"] = "error"
+                item["bg_error"] = str(exc) if isinstance(exc, RuntimeError) else "No pude quitar el fondo de esta imagen."
+
+
+def set_background(image_id: str, new: dict) -> dict:
+    with LOCK:
+        item = IMAGES.get(image_id)
+        if not item:
+            raise engine.EngineError("No encontré esa imagen.")
+        before = item["bg"]
+        after = clean_bg(new, before)
+        item["bg"] = after
+        recompute = after["mode"] == "remove" and (
+            item["bg_state"] in ("", "error") or any(after[k] != before[k] for k in ("method", "tol", "holes")))
+        if after != before and item["status"] == "saved":
+            item["status"] = "done"  # cambió cómo se va a guardar
+    if recompute:
+        threading.Thread(target=compute_bg, args=(image_id,), daemon=True).start()
+    return item
+
 
 def pictures_folder() -> Path:
     """Donde se guardan las imágenes que se arrastraron (no sabemos de qué carpeta venían): Imágenes\\EC-PhotoFix."""
@@ -201,7 +297,8 @@ def pictures_folder() -> Path:
 def public_image(item: dict) -> dict:
     job = JOBS.get(item["id"])
     keys = ("id", "name", "width", "height", "kind", "auto_kind", "scale", "auto_scale", "scales", "status", "error",
-            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength", "faces", "faces_found")
+            "saved_path", "saved_folder", "seconds", "device", "from_disk", "version", "strength", "faces", "faces_found",
+            "bg", "bg_state", "bg_used", "bg_error", "bg_version")
     out = {k: item.get(k) for k in keys}
     out["percent"] = round(job.percent, 1) if job and item["status"] == "working" else (100 if item.get("result") else 0)
     out["stage"] = job.stage if job and item["status"] == "working" else ""
@@ -256,7 +353,9 @@ def add_image(data: bytes | None, name: str, original: Path | None = None) -> di
             "error": "" if scale else "Esta imagen ya es muy grande para agrandarla.",
             "original": str(original) if original else "", "from_disk": original is not None,
             "result": None, "saved_path": "", "saved_folder": "", "seconds": 0, "device": "", "version": 0,
-            "faces_found": faces_found, "faces": 0, "base": None}
+            "faces_found": faces_found, "faces": 0, "base": None,
+            "bg": dict(BG_DEFAULT), "bg_state": "", "bg_used": "", "bg_error": "", "bg_version": 0,
+            "bg_mask": None, "bg_old": None, "bg_preview": None}
     with LOCK:
         IMAGES[image_id] = item
         ORDER.append(image_id)
@@ -405,12 +504,17 @@ def save(ids: list[str], fmt: str) -> list[dict]:
                 continue
             result, original, name = item["result"], item["original"], item["name"]
             view, strength = item["view"], item.get("strength", 100)
+            background = None
+            if item["bg"]["mode"] == "remove":
+                if item["bg_state"] != "ready":
+                    raise engine.EngineError("Espera a que termine de encontrar el fondo.")
+                background = (Image.open(item["bg_mask"]), Image.open(item["bg_old"]), item["bg"]["fill"])
         folders = [Path(original).parent] if original else []
         folders.append(pictures_folder())
         saved, last_exc = None, None
         for folder in folders:  # al lado del original; si no se puede escribir ahí, en Imágenes\EC-PhotoFix
             try:
-                saved = engine.save_result(result, folder, name, fmt, ui_lang(), view, strength)
+                saved = engine.save_result(result, folder, name, fmt, ui_lang(), view, strength, background)
                 break
             except OSError as exc:
                 last_exc = exc
@@ -526,7 +630,7 @@ def _close_stale_instances() -> int:
 # Servidor
 # ---------------------------------------------------------------------------
 LAST_PING = time.time()
-IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb)")
+IMG_RE = re.compile(r"/img/([0-9a-f]{12})/(original|result|thumb|mask)")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -599,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             images = [public_image(IMAGES[i]) for i in ORDER if i in IMAGES]
         return {"version": APP_VERSION, "images": images, "cfg": CONFIG, "engine": EXE is not None, "busy": busy(),
-                "faces_model": FACES is not None,
+                "faces_model": FACES is not None, "bg_ai": BG_AI is not None,
                 "pictures": str(pictures_folder()), "update": UPDATER.public()}
 
     # ---------- GET ----------
@@ -625,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
                 target = None
                 if item:
                     target = {"original": item["view"], "thumb": item["view"].parent / "mini.png",
-                              "result": item.get("result")}[m.group(2)]
+                              "result": item.get("result"), "mask": item.get("bg_preview")}[m.group(2)]
             if target and Path(target).is_file():
                 self.send_file(Path(target))
             else:
@@ -635,7 +739,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
         elif path == "/api/info":
             self.send_json({"app": APP_NAME, "version": APP_VERSION, "build": BUILD_DATE, "engine": EXE is not None,
-                            "faces": FACES is not None, "exts": list(engine.INPUT_EXTS)})
+                            "faces": FACES is not None, "bg_ai": BG_AI is not None, "exts": list(engine.INPUT_EXTS)})
         elif path == "/api/state":
             LAST_PING = time.time()
             self.send_json(self.state())
@@ -678,7 +782,10 @@ class Handler(BaseHTTPRequestHandler):
                         errors.append({"name": Path(p).name, "error": str(exc)})
                 self.send_json({"ok": True, "ids": added, "errors": errors})
             elif path == "/api/set":
-                set_options(str(body.get("id")), body.get("kind"), body.get("scale"), body.get("strength"))
+                if isinstance(body.get("bg"), dict):
+                    set_background(str(body.get("id")), body["bg"])
+                else:
+                    set_options(str(body.get("id")), body.get("kind"), body.get("scale"), body.get("strength"))
                 self.send_json({"ok": True})
             elif path == "/api/enhance":
                 ids = [str(x) for x in body.get("ids") or []]

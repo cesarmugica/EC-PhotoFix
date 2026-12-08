@@ -14,6 +14,7 @@ Arrastra una foto (o varias), presiona **✨ Mejorar** y EC-PhotoFix hace solo l
 - 📷🙂🎨 Reconoce si es **foto**, **persona** o **logo/dibujo** y usa el modo adecuado.
 - 🙂 **Rehace caras** borrosas o chiquitas (ojos, nariz, boca) con GFPGAN.
 - 🎚️ **Intensidad** para que se vea más natural.
+- 🧹 **Quitar el fondo**: liso o degradado al instante, complicado con IA; fondo nuevo transparente, blanco o de color.
 - ↔️ **Antes y después** con una barrita para comparar.
 - 💾 **Tu original nunca se toca**: la mejorada se guarda aparte (`foto-mejorada.png`).
 
@@ -34,6 +35,7 @@ Baja `EC-PhotoFix-Setup-x.y.z.exe` de la [última versión](https://github.com/c
 | Mejorar | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) versión ncnn-Vulkan (ya compilada; sin Python ni CUDA). Modelos `realesrgan-x4plus` (fotos), `realesrgan-x4plus-anime` y `realesr-animevideov3-x2` (dibujos). Procesa por pedazos; si la tarjeta falla (o sale negra), reintenta con pedazos más chicos y luego con el procesador: `realesr-general-x4v3` / `realesr-animevideov3` en ONNX con onnxruntime (convertidos por `convert_upscalers.py`). Recuerda qué funcionó en cada PC. |
 | Programa | Servidor local en Python (`127.0.0.1:8797`) + ventana HTML en Edge en modo app. |
 | Caras | GFPGAN 1.4 + RetinaFace en ONNX (convertidos desde los pesos oficiales por `.github/workflows/modelos.yml`), con onnxruntime-directml (cualquier tarjeta) y respaldo en el procesador. |
+| Fondo | Método propio para fondos lisos/degradados (orillas + transparencia por color) e ISNet (Apache-2.0) en ONNX para fondos complicados. |
 | Imágenes | Pillow (+ pillow-heif para fotos de iPhone), NumPy. |
 | Instalador | PyInstaller (carpeta) + Inno Setup. |
 | Publicación | GitHub Actions: pruebas → instalador → Release automático cuando cambia `APP_VERSION`. |
@@ -41,6 +43,7 @@ Baja `EC-PhotoFix-Setup-x.y.z.exe` de la [última versión](https://github.com/c
 ```
 src/ecphotofix_server.py   servidor, lista de imágenes, fila, guardar
 src/ecphotofix_engine.py   Real-ESRGAN, reconocer foto/dibujo, escalas, guardar sin sobrescribir
+src/ecphotofix_background.py  quitar el fondo (liso e IA), fondo nuevo
 src/ecphotofix_faces.py    caras: encontrar, enderezar, GFPGAN y pegar de vuelta
 src/ecphotofix_update.py   actualizador (Releases de GitHub, huella SHA-256)
 src/web/index.html         la ventana
