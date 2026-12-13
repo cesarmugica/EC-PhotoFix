@@ -1,5 +1,9 @@
 # Cambios de EC-PhotoFix
 
+## 3.8.4
+
+- Después de actualizar, EC-PhotoFix siempre vuelve a quedar con su ventana abierta. Antes, si la ventana vieja alcanzaba a avisar que seguía abierta y justo después se cerraba, ya no se abría ninguna (la app quedaba corriendo, pero sin ventana).
+
 ## 3.8.3
 
 - Ya no pueden quedar dos copias de EC-PhotoFix abiertas al mismo tiempo en Windows: si ya hay una, al abrirla de nuevo solo se muestra su ventana. Antes la segunda abría el mismo puerto y las dos se repartían la ventana.

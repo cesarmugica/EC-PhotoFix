@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "3.8.3"
+APP_VERSION = "3.8.4"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -762,6 +762,7 @@ def _close_stale_instances() -> int:
 # Servidor
 # ---------------------------------------------------------------------------
 LAST_PING = time.time()
+LAST_LOAD = 0.0  # última vez que una ventana cargó la página (al abrirse o recargarse)
 # En Windows el tipo se lee del registro (a veces viene mal): estos los fijamos
 for _ext, _type in ((".bmp", "image/bmp"), (".png", "image/png"), (".webp", "image/webp"), (".jpg", "image/jpeg")):
     mimetypes.add_type(_type, _ext)
@@ -849,6 +850,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path in ("/", "/index.html"):
+            global LAST_LOAD
+            LAST_LOAD = time.time()
             html = (WEB_ROOT / "index.html").read_text(encoding="utf-8")
             html = html.replace('<html lang="es">', f'<html lang="{ui_lang()}">', 1)
             self.send_file(WEB_ROOT / "index.html", html.encode("utf-8"))
@@ -1092,7 +1095,9 @@ def main() -> int:
         # Tras actualizar: si la ventana vieja sigue abierta, se recarga sola con esta versión;
         # solo abrir una nueva si en unos segundos ninguna se reporta.
         started = time.time()
-        threading.Timer(6, lambda: None if LAST_PING > started else open_app_window(url)).start()
+        # Antes bastaba con que la ventana vieja preguntara una vez; si luego se cerraba sola (o la cerrabas),
+        # no quedaba ninguna. Ahora solo se omite si la vieja de verdad se recargó con esta versión.
+        threading.Timer(10, lambda: None if LAST_LOAD > started else open_app_window(url)).start()
     elif not args.no_browser:
         threading.Timer(0.6, open_app_window, args=(url,)).start()
     threading.Timer(8, UPDATER.check).start()
