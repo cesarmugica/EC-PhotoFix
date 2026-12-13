@@ -1,5 +1,11 @@
 # Cambios de EC-PhotoFix
 
+## 3.9.0
+
+- 🎮 **Elige cuál tarjeta de video usar.** Si tu PC tiene dos (por ejemplo, una Radeon o Intel integrada y una NVIDIA dedicada), en ⚙ Más control aparece «Cuál tarjeta de video»: **la mejor** (la dedicada; viene así), la **dedicada** o la **integrada**, cada una con su nombre.
+- Antes, mejorar fotos solía usar la dedicada, pero las caras, el fondo con IA y las fotos viejas usaban la que Windows pusiera primero (en laptops, casi siempre la integrada). Ahora todo usa la que elijas.
+- Si tu PC tiene una sola tarjeta, todo se ve y funciona igual que antes.
+
 ## 3.8.4
 
 - Después de actualizar, EC-PhotoFix siempre vuelve a quedar con su ventana abierta. Antes, si la ventana vieja alcanzaba a avisar que seguía abierta y justo después se cerraba, ya no se abría ninguna (la app quedaba corriendo, pero sin ventana).

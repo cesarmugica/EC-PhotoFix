@@ -39,6 +39,7 @@ Invoke-Checked 'python' @(
   '--paths', $srcRoot,
   '--hidden-import', 'ecphotofix_build',
   '--hidden-import', 'ecphotofix_engine',
+  '--hidden-import', 'ec_gpus',
   '--hidden-import', 'ecphotofix_update',
   '--hidden-import', 'ecphotofix_faces',
   '--hidden-import', 'ecphotofix_background',

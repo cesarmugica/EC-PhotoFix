@@ -15,6 +15,11 @@ from pathlib import Path
 import numpy as np
 
 DML = "DmlExecutionProvider"
+DEVICE_ID: int | None = None  # 3.9.0: la tarjeta elegida (orden de DirectML); None = la que Windows ponga primero
+
+
+def dml() -> tuple | str:
+    return (DML, {"device_id": DEVICE_ID}) if DEVICE_ID is not None else DML
 CPU = "CPUExecutionProvider"
 
 
@@ -56,7 +61,7 @@ def session(path: Path, gpu: bool, probe: Callable[[object], dict] | None, log: 
         log(f"{name}: no hay DirectML en esta PC; sigo con el procesador.")
         return cpu, "cpu"
     try:
-        dml = ort.InferenceSession(str(path), _opts(True), providers=[DML, CPU])
+        dml = ort.InferenceSession(str(path), _opts(True), providers=[globals()["dml"](), CPU])
         if probe is not None:
             feed = probe(cpu)
             if not agree(cpu.run(None, feed), dml.run(None, feed)):

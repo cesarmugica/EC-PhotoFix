@@ -255,6 +255,48 @@ def run_cpu(exe: Path, src: Path, dst: Path, model: str, job: Job, log: Callable
     return True
 
 
+VK_DEVICE: int | None = None  # 3.9.0: número de la tarjeta para Vulkan (-g); None = la que elija Real-ESRGAN (prefiere la dedicada)
+VK_SEEN: dict[str, int] = {}  # nombre → número, según lo que imprime Real-ESRGAN al arrancar
+VK_LINE = re.compile(r"^\[(\d+) (.+?)\]\s+queue")
+
+
+def vk_learn(line: str) -> None:
+    m = VK_LINE.match(line)
+    if m:
+        VK_SEEN[m.group(2).strip()] = int(m.group(1))
+
+
+def vk_probe(exe: Path, log: Callable[[str], None]) -> dict[str, int]:
+    """Corre Real-ESRGAN con una imagen de 8×8 para saber cómo numera las tarjetas (se hace una vez)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "a.png", Path(tmp) / "b.png"
+        Image.new("RGB", (8, 8), (128, 128, 128)).save(src)
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            out = subprocess.run([str(exe), "-i", str(src), "-o", str(dst), "-n", MODEL_ART_X2, "-s", "2",
+                                  "-m", str(models_dir(exe)), "-f", "png"], capture_output=True, timeout=60,
+                                 cwd=str(exe.parent), creationflags=_no_window())
+            for raw in out.stderr.splitlines():
+                vk_learn(raw.decode("utf-8", "replace").strip())
+    log("Tarjetas para Real-ESRGAN: " + (", ".join(f"{i}={n}" for n, i in VK_SEEN.items()) or "ninguna"))
+    return dict(VK_SEEN)
+
+
+def vk_index(name: str, seen: dict[str, int]) -> int | None:
+    """El número de Vulkan de la tarjeta que en Windows se llama «name» (los nombres casi siempre coinciden)."""
+    norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())  # noqa: E731
+    for n, i in seen.items():
+        if norm(n) == norm(name):
+            return i
+    for brand in ("nvidia", "radeon", "intel", "arc"):
+        if brand in norm(name):
+            hits = [i for n, i in seen.items() if brand in norm(n)]
+            if len(hits) == 1:
+                return hits[0]
+    return None
+
+
 def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job: Job,
                    log: Callable[[str], None], attempts: list[list[str]] | tuple | None = None, start: int = 0) -> int:
     """Corre Real-ESRGAN empezando en el intento «start». Regresa el número del intento que funcionó."""
@@ -287,7 +329,7 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
             log(f"Real-ESRGAN intento {n + 1} falló: {last_error}")
             continue
         cmd = [str(exe), "-i", str(src), "-o", str(dst), "-n", model, "-s", str(scale), "-m", str(models_dir(exe)),
-               "-f", "png", *extra]
+               "-f", "png", *extra] + (["-g", str(VK_DEVICE)] if VK_DEVICE is not None else [])
         job.device = "gpu"
         job.percent = 0.0
         log("Real-ESRGAN: " + " ".join(cmd[1:]))
@@ -301,6 +343,7 @@ def run_realesrgan(exe: Path, src: Path, dst: Path, model: str, scale: int, job:
         assert job.proc.stderr is not None
         for raw in iter(job.proc.stderr.readline, b""):
             line = raw.decode("utf-8", "replace").strip()
+            vk_learn(line)
             m = PERCENT_RE.fullmatch(line)
             if m:
                 job.percent = min(100.0, float(m.group(1)))

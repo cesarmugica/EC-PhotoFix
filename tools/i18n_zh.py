@@ -170,4 +170,9 @@ ZH = {
 'NO cambian: el idioma, lo que la app ya aprendió de tu PC, tus imágenes de la lista ni las que ya guardaste.': '不会改变：语言、应用已了解的你电脑的情况、列表中的图片以及已保存的图片。',
 'Fondo (IA)': '背景（AI）',
 'Relleno (LaMa)': '填补（LaMa）',
+'Cuál tarjeta de video': '使用哪块显卡',
+'Tu PC tiene más de una. La dedicada (como una NVIDIA) suele ser la más rápida.': '你的电脑有不止一块显卡。独立显卡（如 NVIDIA）通常最快。',
+'⚙ La mejor ({0})': '⚙ 最好的（{0}）',
+'🎮 Dedicada: {0}': '🎮 独立显卡：{0}',
+'💻 Integrada: {0}': '💻 集成显卡：{0}',
 }

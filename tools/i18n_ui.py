@@ -243,4 +243,9 @@ T = {
 'NO cambian: el idioma, lo que la app ya aprendió de tu PC, tus imágenes de la lista ni las que ya guardaste.': ('NOT changed: the language, what the app has already learned about your PC, the images in your list or the ones you already saved.', 'NÃO mudam: o idioma, o que o app já aprendeu do seu PC, as imagens da lista nem as que você já salvou.'),
 'Fondo (IA)': ('Background (AI)', 'Fundo (IA)'),
 'Relleno (LaMa)': ('Fill (LaMa)', 'Preenchimento (LaMa)'),
+'Cuál tarjeta de video': ('Which graphics card', 'Qual placa de vídeo'),
+'Tu PC tiene más de una. La dedicada (como una NVIDIA) suele ser la más rápida.': ('Your PC has more than one. The dedicated one (like an NVIDIA) is usually the fastest.', 'Seu PC tem mais de uma. A dedicada (como uma NVIDIA) costuma ser a mais rápida.'),
+'⚙ La mejor ({0})': ('⚙ The best ({0})', '⚙ A melhor ({0})'),
+'🎮 Dedicada: {0}': ('🎮 Dedicated: {0}', '🎮 Dedicada: {0}'),
+'💻 Integrada: {0}': ('💻 Integrated: {0}', '💻 Integrada: {0}'),
 }

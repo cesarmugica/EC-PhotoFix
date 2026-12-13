@@ -130,7 +130,9 @@ class FaceRestorer:
             opts.enable_mem_pattern = False
             opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             with contextlib.suppress(Exception):
-                sess = ort.InferenceSession(str(path), opts, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
+                import ecphotofix_gpu as G
+
+                sess = ort.InferenceSession(str(path), opts, providers=[G.dml(), "CPUExecutionProvider"])
                 self.device = "gpu"
                 return sess
         self.device = "cpu"

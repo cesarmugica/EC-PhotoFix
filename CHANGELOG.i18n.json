@@ -1,4 +1,9 @@
 {
+  "3.9.0": {
+    "en": "- 🎮 **Choose which graphics card to use.** If your PC has two (for example, an integrated Radeon or Intel and a dedicated NVIDIA), ⚙ More control shows “Which graphics card”: **the best** (the dedicated one; the default), the **dedicated** or the **integrated**, each with its name.\n- Before, enhancing photos usually used the dedicated card, but faces, AI background and old photos used whichever Windows listed first (on laptops, almost always the integrated one). Now everything uses the one you choose.\n- If your PC has a single card, everything looks and works as before.",
+    "pt": "- 🎮 **Escolha qual placa de vídeo usar.** Se o seu PC tem duas (por exemplo, uma Radeon ou Intel integrada e uma NVIDIA dedicada), em ⚙ Mais controle aparece «Qual placa de vídeo»: **a melhor** (a dedicada; vem assim), a **dedicada** ou a **integrada**, cada uma com seu nome.\n- Antes, melhorar fotos costumava usar a dedicada, mas os rostos, o fundo com IA e as fotos antigas usavam a que o Windows listasse primeiro (em laptops, quase sempre a integrada). Agora tudo usa a que você escolher.\n- Se o seu PC tem uma só placa, tudo aparece e funciona como antes.",
+    "zh": "- 🎮 **选择使用哪块显卡。** 如果你的电脑有两块（例如集成的 Radeon 或 Intel 和独立的 NVIDIA），在 ⚙ 更多控制 里会出现「使用哪块显卡」：**最好的**（独立显卡，默认）、**独立显卡**或**集成显卡**，并显示各自的名称。\n- 以前，增强照片通常用独立显卡，但人脸、AI 去背景和老照片用的是 Windows 排在第一位的那块（笔记本上几乎都是集成显卡）。现在全部使用你选择的那块。\n- 如果你的电脑只有一块显卡，一切和以前一样。"
+  },
   "3.8.4": {
     "en": "- After updating, EC-PhotoFix always ends up with its window open again. Before, if the old window managed to report it was still open and closed right after, none opened (the app kept running, but without a window).",
     "pt": "- Depois de atualizar, o EC-PhotoFix sempre volta a ficar com a janela aberta. Antes, se a janela antiga chegava a avisar que continuava aberta e logo depois fechava, nenhuma abria (o app continuava rodando, mas sem janela).",

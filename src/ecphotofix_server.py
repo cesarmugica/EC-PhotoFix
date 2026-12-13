@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "3.8.4"
+APP_VERSION = "3.9.0"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -90,10 +90,12 @@ def _no_window_flags() -> int:
 # ---------------------------------------------------------------------------
 CONFIG_PATH = HOME / "config.json"
 CONFIG_LOCK = threading.Lock()
-DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False, "device": "auto", "prefer_gpu": False}
+DEFAULT_CONFIG = {"ui_language": "", "format": "png", "gpu_attempt": 0, "faces_cpu": False, "device": "auto", "prefer_gpu": False,
+                  "gpu_name": "",  # 3.9.0: cuál tarjeta (vacío = la mejor: la dedicada si hay)
+                  "vk_gpus": {}}   # cómo numera Real-ESRGAN (Vulkan) las tarjetas: nombre → número (se aprende)
 # 3.8.1: «↺ Restablecer ajustes» regresa estos a como vienen. NO toca el idioma ni lo que esta PC ya aprendió
 # (gpu_attempt, faces_cpu): eso solo cambia hacia lo más seguro y evita volver a probar lo que ya falló.
-RESET_KEYS = ("format", "device", "prefer_gpu")
+RESET_KEYS = ("format", "device", "prefer_gpu", "gpu_name")
 DEVICES = ("auto", "gpu", "cpu")  # 1.3.1: «Usar»: Automático (aprende) / Tarjeta de video / Procesador  # gpu_attempt: 1.2.1, ver engine.ATTEMPTS
 
 
@@ -122,6 +124,10 @@ def load_config() -> dict:
     cfg["prefer_gpu"] = cfg.get("prefer_gpu") is True
     if cfg["device"] not in DEVICES:
         cfg["device"] = "auto"
+    if not isinstance(cfg.get("gpu_name"), str):
+        cfg["gpu_name"] = ""
+    if not isinstance(cfg.get("vk_gpus"), dict):
+        cfg["vk_gpus"] = {}
     return cfg
 
 
@@ -232,7 +238,44 @@ def gpu_wanted() -> bool:
     return CONFIG.get("prefer_gpu") is True and CONFIG.get("device") != "cpu"
 
 
+def chosen_gpu():
+    """3.9.0: la tarjeta a usar (la elegida por nombre; si no, o si ya no está, la mejor). None si no hay."""
+    import ec_gpus
+
+    return ec_gpus.resolve("gpu:" + CONFIG["gpu_name"] if CONFIG.get("gpu_name") else "auto")
+
+
+def apply_gpu() -> None:
+    """Que DirectML (caras, fondo, foto vieja) y Real-ESRGAN (Vulkan) usen la tarjeta elegida."""
+    import ecphotofix_gpu as G
+
+    gpu = chosen_gpu()
+    new_id = gpu["index"] if gpu else None
+    if new_id != G.DEVICE_ID:
+        G.DEVICE_ID = new_id
+        for part in (BG_AI, OLD):  # se vuelven a cargar con la nueva tarjeta
+            if part is not None:
+                with part.lock:
+                    for attr in ("_sess", "_det", "_lama"):
+                        if hasattr(part, attr):
+                            setattr(part, attr, None)
+        if FACES is not None:
+            with FACES.lock:
+                FACES._gfp = None
+    engine.VK_DEVICE = engine.vk_index(gpu["name"], CONFIG.get("vk_gpus") or {}) if gpu else None
+
+
+def learn_vk() -> None:
+    """Guardar cómo numera Real-ESRGAN las tarjetas (lo imprime al arrancar) y volver a aplicar la elección."""
+    seen = dict(engine.VK_SEEN)
+    if seen and seen != CONFIG.get("vk_gpus"):
+        CONFIG["vk_gpus"] = seen
+        save_config()
+        apply_gpu()
+
+
 def apply_devices() -> None:
+    apply_gpu()
     for part in (BG_AI, OLD):
         if part is not None:
             part.set_gpu(gpu_wanted())
@@ -241,6 +284,18 @@ def apply_devices() -> None:
 
 
 apply_devices()
+
+
+def _probe_vk() -> None:
+    """3.9.0: si hay más de una tarjeta, saber una vez cómo las numera Real-ESRGAN (para usar la elegida)."""
+    import ec_gpus
+
+    if EXE is not None and len(ec_gpus.list_gpus()) > 1 and not CONFIG.get("vk_gpus"):
+        engine.vk_probe(EXE, log)
+        learn_vk()
+
+
+threading.Thread(target=_probe_vk, name="vk-probe", daemon=True).start()
 
 
 def clean_bg(new: dict, old: dict) -> dict:
@@ -508,6 +563,7 @@ def _worker() -> None:
                 FACES.set_cpu_only(faces_cpu_wanted())
             result = engine.enhance(EXE, src, work, kind, scale, job, log, faces=FACES if kind in ("person", "old") else None,
                                     base=base, start=start, old=OLD if kind == "old" else None)
+            learn_vk()
             if job.attempt_used > start and CONFIG.get("device") == "auto":
                 # 1.2.1: esta tarjeta necesitó un intento más seguro: las siguientes imágenes empiezan ahí (sin tirar trabajo)
                 CONFIG["gpu_attempt"] = job.attempt_used
@@ -838,7 +894,11 @@ class Handler(BaseHTTPRequestHandler):
     def state(self) -> dict:
         with LOCK:
             images = [public_image(IMAGES[i]) for i in ORDER if i in IMAGES]
+        import ec_gpus
+
+        gpu = chosen_gpu()
         return {"version": APP_VERSION, "images": images, "cfg": CONFIG, "engine": EXE is not None, "busy": busy(),
+                "gpus": ec_gpus.options(), "gpu_now": gpu["name"] if gpu else "",
                 "faces_model": FACES is not None, "bg_ai": BG_AI is not None, "old_model": OLD is not None,
                 "pictures": str(pictures_folder()), "update": UPDATER.public()}
 
@@ -959,6 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
                     CONFIG["format"] = body["format"]
                 if body.get("device") in DEVICES:
                     CONFIG["device"] = body["device"]
+                if isinstance(body.get("gpu_name"), str):
+                    CONFIG["gpu_name"] = body["gpu_name"][:200]
                 if isinstance(body.get("prefer_gpu"), bool):
                     CONFIG["prefer_gpu"] = body["prefer_gpu"]
                 if body.get("reset") is True:
