@@ -63,7 +63,20 @@ Write-Host 'Descargando Real-ESRGAN ncnn-Vulkan...'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ecpf-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $zip = Join-Path $tmp 'resr.zip'
-Invoke-WebRequest -Uri $resrUrl -OutFile $zip
+# Descargas con reintentos: los archivos grandes (modelos de 200 MB) a veces se cortan a la mitad en la compilación.
+function Get-File([string]$Uri, [string]$OutFile) {
+  for ($try = 1; $try -le 5; $try++) {
+    try {
+      & curl.exe -L --fail --silent --show-error --retry 3 --retry-all-errors -o $OutFile $Uri
+      if ($LASTEXITCODE -eq 0 -and (Test-Path $OutFile)) { return }
+      Write-Host "Descarga incompleta ($Uri), intento ${try}"
+    } catch { Write-Host "Descarga falló ($Uri), intento ${try}: $_" }
+    Start-Sleep -Seconds (5 * $try)
+  }
+  throw "No se pudo descargar $Uri"
+}
+
+Get-File -Uri $resrUrl -OutFile $zip
 $got = (Get-FileHash $zip -Algorithm SHA256).Hash
 if ($got -ne $resrHash) { throw "La huella de Real-ESRGAN no coincide ($got)." }
 Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'x') -Force
@@ -89,11 +102,11 @@ New-Item -ItemType Directory -Force -Path $faceDir | Out-Null
 foreach ($name in $faceModels.Keys) {
   $dest = Join-Path $faceDir $name
   Write-Host "Descargando $name..."
-  Invoke-WebRequest -Uri "$faceRelease/$name" -OutFile $dest
+  Get-File -Uri "$faceRelease/$name" -OutFile $dest
   $h = (Get-FileHash $dest -Algorithm SHA256).Hash
   if ($h -ne $faceModels[$name]) { throw "La huella de $name no coincide ($h)." }
 }
-Invoke-WebRequest -Uri "$faceRelease/LICENSE-GFPGAN.txt" -OutFile (Join-Path $appDir 'LICENSE-GFPGAN.txt')
+Get-File -Uri "$faceRelease/LICENSE-GFPGAN.txt" -OutFile (Join-Path $appDir 'LICENSE-GFPGAN.txt')
 
 # --- Respaldo con el procesador (1.3.0): Real-ESRGAN compactos en ONNX (BSD-3), desde los pesos oficiales
 #     por .github/workflows/modelos.yml (convert_upscalers.py). Huellas fijas.
@@ -106,7 +119,7 @@ $cpuDir = Join-Path $bin 'models-cpu'
 New-Item -ItemType Directory -Force -Path $cpuDir | Out-Null
 foreach ($name in $cpuModels.Keys) {
   $dest = Join-Path $cpuDir $name
-  Invoke-WebRequest -Uri "$cpuRelease/$name" -OutFile $dest
+  Get-File -Uri "$cpuRelease/$name" -OutFile $dest
   $h = (Get-FileHash $dest -Algorithm SHA256).Hash
   if ($h -ne $cpuModels[$name]) { throw "La huella de $name no coincide ($h)." }
 }
@@ -114,7 +127,7 @@ foreach ($name in $cpuModels.Keys) {
 $bgDir = Join-Path $bin 'models-fondo'
 New-Item -ItemType Directory -Force -Path $bgDir | Out-Null
 $bgDest = Join-Path $bgDir 'isnet-general-use.onnx'
-Invoke-WebRequest -Uri 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-fondo-1/isnet-general-use.onnx' -OutFile $bgDest
+Get-File -Uri 'https://github.com/cesarmugica/EC-PhotoFix/releases/download/modelos-fondo-1/isnet-general-use.onnx' -OutFile $bgDest
 $h = (Get-FileHash $bgDest -Algorithm SHA256).Hash
 if ($h -ne '60920E99C45464F2BA57BEE2AD08C919A52BBF852739E96947FBB4358C0D964A') { throw "La huella de ISNet no coincide ($h)." }
 
@@ -128,11 +141,11 @@ $oldDir = Join-Path $bin 'models-vieja'
 New-Item -ItemType Directory -Force -Path $oldDir | Out-Null
 foreach ($name in $oldModels.Keys) {
   $dest = Join-Path $oldDir $name
-  Invoke-WebRequest -Uri "$oldRelease/$name" -OutFile $dest
+  Get-File -Uri "$oldRelease/$name" -OutFile $dest
   $h = (Get-FileHash $dest -Algorithm SHA256).Hash
   if ($h -ne $oldModels[$name]) { throw "La huella de $name no coincide ($h)." }
 }
-Invoke-WebRequest -Uri "$oldRelease/LICENSE-MICROSOFT-OLD-PHOTOS.txt" -OutFile (Join-Path $appDir 'LICENSE-MICROSOFT-OLD-PHOTOS.txt')
+Get-File -Uri "$oldRelease/LICENSE-MICROSOFT-OLD-PHOTOS.txt" -OutFile (Join-Path $appDir 'LICENSE-MICROSOFT-OLD-PHOTOS.txt')
 
 # Que el respaldo con el procesador funcione de verdad en Windows: agrandar una imagen chiquita con onnxruntime
 Invoke-Checked 'python' @('-c', "import onnxruntime as o, numpy as n, sys; s = o.InferenceSession(sys.argv[1], providers=['CPUExecutionProvider']); y = s.run(None, {'input': n.random.rand(1, 3, 40, 52).astype('float32')})[0]; assert y.shape == (1, 3, 160, 208), y.shape; print('Respaldo con el procesador: OK', y.shape)", (Join-Path $cpuDir 'realesr-general-x4v3.onnx'))
