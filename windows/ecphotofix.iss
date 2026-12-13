@@ -10,6 +10,8 @@
 #endif
 
 [Setup]
+; Registro del instalador en %TEMP% (Setup Log …txt), para revisar si una actualización no termina
+SetupLogging=yes
 AppId={{6F1A3C2E-5B7D-4E8A-9C1F-EC0F0F1C0001}
 AppName=EC-PhotoFix
 AppVersion={#AppVersion}
@@ -82,11 +84,21 @@ Type: filesandordirs; Name: "{localappdata}\EC-PhotoFix\trabajo"
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
-var R: Integer;
+var R, I: Integer;
 begin
   if CurStep = ssInstall then
   begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM ecphotofix.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
+    { Esperar a que de verdad se cierre (si estaba usando la tarjeta de video tarda unos segundos);
+      si no, sus archivos siguen ocupados, la actualización no se completa y la app no se vuelve a abrir. }
+    for I := 1 to 60 do
+    begin
+      Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq ecphotofix.exe" /NH | find /I "ecphotofix.exe" >NUL', '', SW_HIDE, ewWaitUntilTerminated, R);
+      if R <> 0 then Break;
+      if I mod 10 = 0 then
+        Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM ecphotofix.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
+      Sleep(500);
+    end;
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM realesrgan-ncnn-vulkan.exe /F', '', SW_HIDE, ewWaitUntilTerminated, R);
   end;
   { El idioma del instalador es el idioma inicial de la app (luego se cambia en la app) }

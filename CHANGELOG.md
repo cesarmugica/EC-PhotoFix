@@ -1,5 +1,11 @@
 # Cambios de EC-PhotoFix
 
+## 3.8.3
+
+- Ya no pueden quedar dos copias de EC-PhotoFix abiertas al mismo tiempo en Windows: si ya hay una, al abrirla de nuevo solo se muestra su ventana. Antes la segunda abría el mismo puerto y las dos se repartían la ventana.
+- Al actualizar, el instalador espera a que EC-PhotoFix termine de cerrarse antes de copiar los archivos nuevos. Si estaba usando la tarjeta de video tardaba unos segundos, la actualización no se completaba y no se volvía a abrir sola.
+- El registro ya no se llena de avisos cuando la ventana corta una petición (por ejemplo, al cerrarla o recargarla).
+
 ## 3.8.2
 
 - ⚡ **El 🩹 Corrector y el 🎯 Clonador son mucho más rápidos.** Antes cada toque trabajaba la foto completa (en fotos grandes, de 30 a 90 segundos con el procesador). Ahora solo trabajan el pedazo alrededor de donde pintas, así que cada toque tarda unos segundos. El resultado es el mismo.

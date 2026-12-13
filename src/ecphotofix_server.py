@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-APP_VERSION = "3.8.2"
+APP_VERSION = "3.8.3"
 APP_NAME = "EC-PhotoFix"
 DEFAULT_PORT = 8797  # EC-Cam 8790 · EC-Tube 8791 · EC-Voice 8793 · EC-Tok 8795
 
@@ -999,6 +999,45 @@ def _idle_watch(server: ThreadingHTTPServer) -> None:
             threading.Thread(target=server.shutdown, daemon=True).start()
             return
 
+class AppServer(ThreadingHTTPServer):
+    """En Windows, SO_REUSEADDR (lo que activa ThreadingHTTPServer) deja que OTRA copia de la app abra el mismo
+    puerto mientras la primera sigue viva, y quedaban dos a la vez. Sin él, el segundo no puede abrirlo."""
+    allow_reuse_address = os.name != "nt"
+
+    def handle_error(self, request, client_address) -> None:
+        if isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return  # la ventana cortó una petición (cerró, recargó o adelantó un audio): no es un error
+        super().handle_error(request, client_address)
+
+
+def _port_answers(port: int) -> bool:
+    """¿Hay una copia viva de la app en ese puerto? (cualquier respuesta HTTP cuenta)."""
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3):  # noqa: S310
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except OSError:
+        return False
+
+
+def _open_server(port: int, handler):
+    """Abre el puerto. Si está ocupado y nadie contesta (una copia que se está cerrando), reintenta unos segundos."""
+    import time as _time
+
+    for attempt in range(20):
+        try:
+            return AppServer(("127.0.0.1", port), handler)
+        except OSError:
+            if attempt == 0 and _port_answers(port):
+                return None  # ya está abierta: solo mostrar su ventana
+            _time.sleep(0.5)
+    return None
+
+
 
 def _clean_work() -> None:
     """Las copias de trabajo de la vez pasada (solo de EC-PhotoFix, nunca imágenes tuyas)."""
@@ -1023,7 +1062,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/"
     handler = type("PhotoFixHandler", (Handler,), {"port": port})
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        server = AppServer(("127.0.0.1", port), handler)
     except OSError:
         # Ya hay un EC-PhotoFix abierto. Si responde, solo mostrar su ventana.
         # Si NO responde (se quedó trabado), cerrarlo y arrancar limpio.
@@ -1034,7 +1073,7 @@ def main() -> int:
             for _ in range(20):
                 time.sleep(0.5)
                 try:
-                    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+                    server = AppServer(("127.0.0.1", port), handler)
                     break
                 except OSError:
                     continue
